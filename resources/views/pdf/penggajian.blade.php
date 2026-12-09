@@ -6,16 +6,16 @@
     <style>
         body { font-family: Arial, sans-serif; font-size: 11px; }
         h2 { text-align: center; margin-bottom: 4px; }
-        p.subtitle { text-align: center; color: #555; margin-top: 0; }
+        p.subtitle { text-align: center; color: #76665C; margin-top: 0; }
         table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-        th { background-color: #4f46e5; color: white; padding: 7px 6px; text-align: left; }
-        td { padding: 6px; border-bottom: 1px solid #e5e7eb; }
-        tr:nth-child(even) { background-color: #f9fafb; }
+        th { background-color: #2B1D15; color: white; padding: 7px 6px; text-align: left; }
+        td { padding: 6px; border-bottom: 1px solid #E9DFD5; }
+        tr:nth-child(even) { background-color: #FBF7F2; }
         .badge { padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: bold; }
-        .badge-pending  { background: #fef3c7; color: #92400e; }
-        .badge-dibayar  { background: #d1fae5; color: #065f46; }
-        .badge-ditolak  { background: #fee2e2; color: #991b1b; }
-        .footer { margin-top: 16px; font-size: 10px; color: #6b7280; text-align: right; }
+        .badge-pending  { background: #FCEFD9; color: #8A5410; }
+        .badge-dibayar  { background: #EAF2E3; color: #3F6B34; }
+        .badge-ditolak  { background: #FDECE7; color: #9E2F1E; }
+        .footer { margin-top: 16px; font-size: 10px; color: #76665C; text-align: right; }
         .text-right { text-align: right; }
     </style>
 </head>

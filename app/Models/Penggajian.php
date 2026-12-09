@@ -2,16 +2,20 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasKodeOtomatis;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Penggajian extends Model
 {
-    use HasFactory;
+    use HasFactory, HasKodeOtomatis;
 
-    protected $primaryKey = 'id_penggajian'; // sesuai kolom di migrasi
-    public $incrementing = false;             // bukan auto increment
-    protected $keyType = 'string';            // tipe string (GJI001)
+    protected static string $kodePrefix = 'GJI';
+    protected static int $kodePanjang = 2;
+
+    protected $primaryKey = 'id_penggajian';
+    public $incrementing = false;
+    protected $keyType = 'string';
 
     protected $fillable = [
         'id_penggajian',
@@ -27,22 +31,29 @@ class Penggajian extends Model
         'keterangan',
     ];
 
-    /**
-     * Relasi ke model Karyawan
-     */
+    protected $casts = [
+        'bulan'         => 'integer',
+        'tahun'         => 'integer',
+        'gaji_pokok'    => 'decimal:2',
+        'tunjangan'     => 'decimal:2',
+        'potongan'      => 'decimal:2',
+        'gaji_bersih'   => 'decimal:2',
+        'tanggal_bayar' => 'date',
+    ];
+
     public function karyawan()
     {
         return $this->belongsTo(Karyawan::class, 'id_karyawan', 'id_karyawan');
     }
 
     /**
-     * Hitung otomatis gaji_bersih sebelum disimpan
+     * Gaji bersih selalu dihitung ulang di server sebelum disimpan.
      */
     protected static function booted(): void
     {
         static::saving(function (Penggajian $penggajian) {
             $penggajian->gaji_bersih =
-                ($penggajian->gaji_pokok + $penggajian->tunjangan) - $penggajian->potongan;
+                ((float) $penggajian->gaji_pokok + (float) $penggajian->tunjangan) - (float) $penggajian->potongan;
         });
     }
 

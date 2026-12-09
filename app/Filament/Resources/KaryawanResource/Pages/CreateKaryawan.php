@@ -38,8 +38,12 @@ class CreateKaryawan extends CreateRecord
                         FileUpload::make('foto_ktp')
                             ->label('Foto KTP')
                             ->image()
-                            ->directory('ktp-temp')
-                            ->helperText('Upload KTP lalu klik tombol "Scan KTP".')
+                            ->maxSize(5120)
+                            // Foto KTP = data pribadi: hanya dipakai sementara untuk scan,
+                            // TIDAK disimpan ke storage publik maupun database.
+                            ->storeFiles(false)
+                            ->dehydrated(false)
+                            ->helperText('Upload KTP lalu klik tombol "Scan KTP". Foto tidak disimpan.')
                             ->hintAction(
                                 Action::make('scanKtp')
                                     ->label('Scan KTP')

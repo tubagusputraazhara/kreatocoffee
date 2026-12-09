@@ -54,8 +54,8 @@ class JurnalUmumResource extends Resource
                         ->columns(3)
                         ->schema([
                             TextEntry::make('coa.nama_akun')->label('Akun'),
-                            TextEntry::make('debit')->label('Debit')->money('IDR')->color('success'),
-                            TextEntry::make('kredit')->label('Kredit')->money('IDR')->color('danger'),
+                            TextEntry::make('debit')->label('Debit')->rupiah(),
+                            TextEntry::make('kredit')->label('Kredit')->rupiah(),
                         ]),
                 ]),
         ]);
@@ -78,7 +78,8 @@ class JurnalUmumResource extends Resource
                 TextColumn::make('keterangan')
                     ->label('Keterangan')
                     ->searchable()
-                    ->limit(50),
+                    ->limit(50)
+                    ->wrap(), // boleh turun baris supaya kolom aksi tetap terlihat di layar 1366px
 
                 TextColumn::make('ref')
                     ->label('Ref')
@@ -93,7 +94,7 @@ class JurnalUmumResource extends Resource
                             $record->detailJurnal->sum('debit'), 0, ',', '.'
                         )
                     )
-                    ->color('success'),
+                    ->alignEnd(),
 
                 TextColumn::make('total_kredit')
                     ->label('Total Kredit')
@@ -102,7 +103,7 @@ class JurnalUmumResource extends Resource
                             $record->detailJurnal->sum('kredit'), 0, ',', '.'
                         )
                     )
-                    ->color('danger'),
+                    ->alignEnd(),
             ])
             ->actions([
                 // ✅ ViewAction otomatis jadi modal karena route 'view' dihapus dari getPages()

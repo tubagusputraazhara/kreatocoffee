@@ -47,18 +47,16 @@ class JabatanResource extends Resource
             ->schema([
                 TextInput::make('id_jabatan')
                     ->label('ID')
-                    ->default(function () {
-                        $count = \App\Models\Jabatan::count();
-                        $nextNumber = $count + 1;
-                        return 'JBN' . str_pad($nextNumber, 2, '0', STR_PAD_LEFT);
-                    })
-                    ->readOnly()
-                    ->required()
-                    ->unique(ignoreRecord: true),
+                    ->default(fn () => Jabatan::kodeBerikutnya())
+                    ->disabled()
+                    ->dehydrated(false)
+                    ->helperText('Dibuat otomatis'),
 
                 TextInput::make('jabatan')
                     ->label('Jabatan')
-                    ->required(),
+                    ->required()
+                    ->maxLength(100)
+                    ->unique(ignoreRecord: true),
 
                 TextInput::make('gaji_pokok')
                     ->label('Gaji')
@@ -85,12 +83,18 @@ class JabatanResource extends Resource
                     ->sortable(),
 
                 TextColumn::make('gaji_pokok')
-                    ->label('Gaji')
-                    ->money('IDR')
+                    ->label('Gaji Pokok')
+                    ->rupiah()
                     ->sortable(),
+
+                TextColumn::make('karyawans_count')
+                    ->label('Jumlah Karyawan')
+                    ->counts('karyawans')
+                    ->badge(),
             ])
             ->actions([
                 Tables\Actions\EditAction::make(),
+                Tables\Actions\DeleteAction::make(),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([

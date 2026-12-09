@@ -2,14 +2,14 @@
 
 namespace App\Filament\Exports;
 
-use App\Models\pembelianBahanBaku;
+use App\Models\PembelianBahanBaku;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
 use Filament\Actions\Exports\Models\Export;
 
 class PembelianBahanBakuExporter extends Exporter
 {
-    protected static ?string $model = pembelianBahanBaku::class;
+    protected static ?string $model = PembelianBahanBaku::class;
 
     public static function getColumns(): array
     {

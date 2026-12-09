@@ -23,7 +23,11 @@ class PemesananExporter extends Exporter
             ExportColumn::make('total_harga')
                 ->label('Total Harga')
                 ->formatStateUsing(fn ($state) => 'Rp ' . number_format($state, 0, ',', '.')),
-            ExportColumn::make('status')->label('Status'),
+            ExportColumn::make('jenis_pemesanan')->label('Jenis')
+                ->formatStateUsing(fn ($state) => $state === 'take_away' ? 'Take Away' : 'Dine In'),
+            ExportColumn::make('status')->label('Status Pembayaran'),
+            ExportColumn::make('status_pesanan')->label('Status Pesanan'),
+            ExportColumn::make('payment_type')->label('Metode Bayar'),
             ExportColumn::make('catatan')->label('Catatan'),
             ExportColumn::make('created_at')->label('Waktu Pesan'),
         ];

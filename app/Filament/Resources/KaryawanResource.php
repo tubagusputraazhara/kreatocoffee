@@ -50,16 +50,12 @@ class KaryawanResource extends Resource
     {
         return $form
             ->schema([
-                TextInput::make('id_Karyawan')
+                TextInput::make('id_karyawan')
                     ->label('ID Karyawan')
-                    ->default(function () {
-                        $count = \App\Models\Karyawan::count();
-                        $nextNumber = $count + 1;
-                        return 'KYN' . str_pad($nextNumber, 2, '0', STR_PAD_LEFT);
-                    })
-                    ->readOnly()
-                    ->required()
-                    ->unique(ignoreRecord: true),
+                    ->default(fn () => Karyawan::kodeBerikutnya())
+                    ->disabled()
+                    ->dehydrated(false)
+                    ->helperText('Dibuat otomatis'),
 
                 TextInput::make('nama')
                     ->label('Nama')
@@ -79,9 +75,7 @@ class KaryawanResource extends Resource
 
                 Select::make('jabatan')
                     ->label('Jabatan')
-                    ->options(
-                        Jabatan::all()->pluck('jabatan', 'jabatan')
-                    )
+                    ->options(fn () => Jabatan::orderBy('jabatan')->pluck('jabatan', 'jabatan'))
                     ->searchable()
                     ->required()
                     ->placeholder('Pilih Jabatan'),
@@ -113,10 +107,13 @@ class KaryawanResource extends Resource
 
                 TextColumn::make('tanggal_lahir')
                     ->label('Tanggal Lahir')
+                    ->date('d M Y')
                     ->sortable(),
 
                 TextColumn::make('jabatan')
                     ->label('Jabatan')
+                    ->badge()
+                    ->color('primary')
                     ->sortable(),
 
                 TextColumn::make('alamat')
@@ -134,22 +131,28 @@ class KaryawanResource extends Resource
                 Tables\Actions\DeleteAction::make(),
             ])
             ->headerActions([
-                ExportAction::make()->exporter(KaryawanExporter::class)->color('success'),
+                // Semua unduhan dikumpulkan di satu tombol supaya kepala tabel tidak ramai
+                Tables\Actions\ActionGroup::make([
+                    ExportAction::make()->label('Excel / CSV')->icon('heroicon-o-table-cells')->exporter(KaryawanExporter::class),
 
-                Action::make('downloadPdf')
-                    ->label('Unduh PDF')
-                    ->icon('heroicon-o-document-arrow-down')
-                    ->color('success')
-                    ->action(function () {
-                        $karyawans = Karyawan::all();
+                    Action::make('downloadPdf')
+                        ->label('PDF')
+                        ->icon('heroicon-o-document-arrow-down')
+                        ->action(function () {
+                            $karyawans = Karyawan::all();
 
-                        $pdf = Pdf::loadView('pdf.karyawan', ['karyawans' => $karyawans]);
+                            $pdf = Pdf::loadView('pdf.karyawan', ['karyawans' => $karyawans]);
 
-                        return response()->streamDownload(
-                            fn () => print($pdf->output()),
-                            'daftar-karyawan.pdf'
-                        );
-                    })
+                            return response()->streamDownload(
+                                fn () => print($pdf->output()),
+                                'daftar-karyawan.pdf'
+                            );
+                        })
+                ])
+                    ->label('Ekspor')
+                    ->icon('heroicon-m-arrow-down-tray')
+                    ->color('gray')
+                    ->button(),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([

@@ -12,6 +12,8 @@ class VerifyCsrfToken extends Middleware
      * @var array<int, string>
      */
     protected $except = [
-        //
+        // Webhook dari server Midtrans (tidak membawa token CSRF).
+        // Keamanan dijamin karena status selalu diverifikasi ulang ke API Midtrans.
+        'midtrans/callback',
     ];
 }

@@ -6,7 +6,6 @@ use App\Filament\Resources\PemesananResource\Pages;
 use App\Models\Pemesanan;
 use App\Models\Pelanggan;
 use App\Models\Menu;
-use App\Services\JurnalService;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Forms\Components\TextInput;
@@ -28,6 +27,56 @@ class PemesananResource extends Resource
     protected static ?string $navigationIcon = 'heroicon-o-shopping-bag';
     protected static ?string $navigationLabel = 'Pemesanan';
     protected static ?string $navigationGroup = 'Transaksi';
+    protected static ?string $modelLabel = 'Pemesanan';
+    protected static ?string $pluralModelLabel = 'Pemesanan';
+    protected static ?int $navigationSort = 1;
+
+    /**
+     * Hitung subtotal 1 item lalu total seluruh pesanan (dipanggil dari dalam repeater).
+     */
+    public static function hitungItem(Get $get, Set $set): void
+    {
+        $set('subtotal', (float) $get('harga_satuan') * max(1, (int) $get('qty')));
+
+        $items = $get('../../details') ?? [];
+        $set('../../total_harga', collect($items)->sum(
+            fn ($i) => (float) ($i['harga_satuan'] ?? 0) * max(1, (int) ($i['qty'] ?? 1))
+        ));
+    }
+
+    public static function hitungTotal(array $items, Set $set): void
+    {
+        $set('total_harga', collect($items)->sum(
+            fn ($i) => (float) ($i['harga_satuan'] ?? 0) * max(1, (int) ($i['qty'] ?? 1))
+        ));
+    }
+
+    /**
+     * Pastikan nama menu, qty & subtotal konsisten sebelum disimpan ke detail_pemesanan.
+     */
+    public static function normalisasiItem(array $data): array
+    {
+        $menu = Menu::find($data['id_menu'] ?? null);
+
+        $data['nama_menu']    = $menu?->nama_menu ?? ($data['nama_menu'] ?? '-');
+        $data['harga_satuan'] = (float) ($data['harga_satuan'] ?? $menu?->harga ?? 0);
+        $data['qty']          = max(1, (int) ($data['qty'] ?? 1));
+        $data['subtotal']     = $data['harga_satuan'] * $data['qty'];
+
+        return $data;
+    }
+
+    public static function getNavigationBadge(): ?string
+    {
+        $aktif = static::getModel()::where('status_pesanan', 'diproses')->where('status', '!=', 'batal')->count();
+
+        return $aktif > 0 ? (string) $aktif : null;
+    }
+
+    public static function getNavigationBadgeTooltip(): ?string
+    {
+        return 'Pesanan yang sedang diproses';
+    }
 
     public static function form(Form $form): Form
     {
@@ -38,19 +87,20 @@ class PemesananResource extends Resource
                 ->schema([
                     // ✅ Grid 4 kolom: tambahan field jenis_pemesanan dari teman
                     Grid::make(4)->schema([
+                        // Kode dibuat otomatis oleh model setelah disimpan: ORD-<nomor>-M<meja> / -BP
                         TextInput::make('kode_pemesanan')
                             ->label('Kode Pemesanan')
-                            ->default(fn () => Pemesanan::generateKode())
+                            ->placeholder('Otomatis, mis. ORD-12-M7')
                             ->readOnly()
-                            ->required(),
+                            ->dehydrated(fn (?string $state) => filled($state))
+                            ->unique(ignoreRecord: true),
 
                         Select::make('nama_pemesan')
                             ->label('Pelanggan')
-                            ->options(
-                                Pelanggan::all()->mapWithKeys(
-                                    fn ($p) => [$p->nama_pelanggan => '#' . $p->id . ' - ' . $p->nama_pelanggan]
-                                )
-                            )
+                            ->options(fn (?Pemesanan $record) => Pelanggan::orderBy('nama_pelanggan')->get()
+                                ->mapWithKeys(fn ($p) => [$p->nama_pelanggan => '#' . $p->id . ' - ' . $p->nama_pelanggan])
+                                // pesanan lama dari halaman order QR memakai nama bebas
+                                ->when($record?->nama_pemesan, fn ($c, $nama) => $c->union([$nama => $nama])))
                             ->searchable()
                             ->required(),
 
@@ -97,16 +147,16 @@ class PemesananResource extends Resource
                             Grid::make(12)->schema([
                                 Select::make('id_menu')
                                     ->label('Menu')
-                                    ->options(Menu::all()->pluck('nama_menu', 'id_menu'))
+                                    ->options(fn () => Menu::orderBy('nama_menu')->pluck('nama_menu', 'id_menu'))
                                     ->searchable()
-                                    ->reactive()
+                                    ->live()
                                     ->columnSpan(5)
-                                    ->afterStateUpdated(function ($state, callable $set) {
-                                        $item = Menu::find($state);
-                                        if ($item) {
+                                    ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                                        if ($item = Menu::find($state)) {
                                             $set('nama_menu', $item->nama_menu);
-                                            $set('harga_satuan', $item->harga);
+                                            $set('harga_satuan', (float) $item->harga);
                                         }
+                                        static::hitungItem($get, $set);
                                     })
                                     ->required(),
 
@@ -117,22 +167,21 @@ class PemesananResource extends Resource
                                 TextInput::make('harga_satuan')
                                     ->label('Harga Satuan')
                                     ->numeric()
+                                    ->minValue(0)
                                     ->prefix('Rp')
-                                    ->reactive()
+                                    ->live(onBlur: true)
                                     ->columnSpan(3)
-                                    ->afterStateUpdated(
-                                        fn (Get $get, Set $set) => $set('subtotal', (float) $get('harga_satuan') * (int) ($get('qty') ?? 1))
-                                    ),
+                                    ->afterStateUpdated(fn (Get $get, Set $set) => static::hitungItem($get, $set))
+                                    ->required(),
 
                                 TextInput::make('qty')
                                     ->label('Qty')
                                     ->numeric()
+                                    ->minValue(1)
                                     ->default(1)
-                                    ->reactive()
+                                    ->live(onBlur: true)
                                     ->columnSpan(2)
-                                    ->afterStateUpdated(
-                                        fn (Get $get, Set $set) => $set('subtotal', (float) $get('harga_satuan') * (int) ($get('qty') ?? 1))
-                                    )
+                                    ->afterStateUpdated(fn (Get $get, Set $set) => static::hitungItem($get, $set))
                                     ->required(),
 
                                 TextInput::make('subtotal')
@@ -143,22 +192,16 @@ class PemesananResource extends Resource
                                     ->columnSpan(2),
                             ]),
                         ])
-                        ->live()
-                        ->afterStateUpdated(function (Get $get, Set $set) {
-                            $items = $get('details') ?? [];
-                            $total = collect($items)->sum(fn ($i) => (float) ($i['subtotal'] ?? 0));
-                            $set('total_harga', $total);
-                        })
+                        // Nilai selalu dihitung ulang di server sebelum disimpan
+                        ->mutateRelationshipDataBeforeCreateUsing(fn (array $data) => static::normalisasiItem($data))
+                        ->mutateRelationshipDataBeforeSaveUsing(fn (array $data) => static::normalisasiItem($data))
                         ->deleteAction(
-                            fn ($action) => $action->after(function (Get $get, Set $set) {
-                                $items = $get('details') ?? [];
-                                $total = collect($items)->sum(fn ($i) => (float) ($i['subtotal'] ?? 0));
-                                $set('total_harga', $total);
-                            })
+                            fn ($action) => $action->after(fn (Get $get, Set $set) => static::hitungTotal($get('details') ?? [], $set))
                         )
                         ->addActionLabel('+ Tambah Item')
                         ->collapsible()
                         ->defaultItems(1)
+                        ->minItems(1)
                         ->required(),
                 ]),
 
@@ -171,7 +214,8 @@ class PemesananResource extends Resource
                             ->numeric()
                             ->prefix('Rp')
                             ->readOnly()
-                            ->required(),
+                            ->default(0)
+                            ->helperText('Dihitung otomatis dari item pesanan'),
 
                         // ✅ Status pembayaran (versi main — nilai belum_lunas/lunas/batal dipertahankan)
                         Select::make('status')
@@ -203,20 +247,40 @@ class PemesananResource extends Resource
         ]);
     }
 
+    /** [label, warna, ikon] badge status proses, dengan memperhatikan status bayar */
+    protected static function tampilanProses(?string $state, Pemesanan $record): array
+    {
+        if ($record->status === 'batal') {
+            return ['Dibatalkan', 'gray', 'heroicon-o-x-circle'];
+        }
+        if ($record->status === 'belum_lunas' && ($state ?? 'diproses') === 'diproses') {
+            return ['Menunggu bayar', 'gray', 'heroicon-o-clock'];
+        }
+
+        return match ($state) {
+            'diproses'   => ['Sedang Dimasak', 'warning', 'heroicon-o-fire'],
+            'diantarkan' => ['Sudah Diantarkan', 'info', 'heroicon-o-truck'],
+            'selesai'    => ['Selesai', 'success', 'heroicon-o-check-circle'],
+            default      => [(string) $state, 'gray', 'heroicon-o-question-mark-circle'],
+        };
+    }
+
     public static function table(Table $table): Table
     {
         return $table
             ->columns([
                 TextColumn::make('id_pemesanan')
                     ->label('ID')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('kode_pemesanan')
                     ->label('Kode')
                     ->weight('bold')
                     ->color('primary')
-                    ->icon('heroicon-o-hashtag')
-                    ->searchable(),
+                    ->searchable()
+                    ->copyable()
+                    ->description(fn ($record) => $record->created_at?->translatedFormat('d M Y, H:i')),
 
                 // ✅ Tambahan dari teman: kolom jenis pemesanan (Dine In / Take Away)
                 TextColumn::make('jenis_pemesanan')
@@ -226,19 +290,20 @@ class PemesananResource extends Resource
                     ->icon(fn ($state) => $state === 'take_away'
                         ? 'heroicon-o-shopping-bag'
                         : 'heroicon-o-building-storefront')
-                    ->color(fn ($state) => $state === 'take_away' ? 'warning' : 'info'),
+                    ->color(fn ($state) => $state === 'take_away' ? 'warning' : 'info')
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 // ✅ no_meja handle kasus take_away (tambahan dari teman)
                 TextColumn::make('no_meja')
-                    ->label('No Meja')
+                    ->label('Meja')
                     ->getStateUsing(fn ($record) => $record->jenis_pemesanan === 'take_away'
-                        ? '-'
+                        ? 'Bawa pulang'
                         : ($record->no_meja ?? '-'))
+                    ->description(fn ($record) => $record->jenis_pemesanan === 'take_away' ? null : 'Dine in')
                     ->sortable(),
 
                 TextColumn::make('nama_pemesan')
                     ->label('Pelanggan')
-                    ->icon('heroicon-o-user')
                     ->searchable(),
 
                 TextColumn::make('details_summary')
@@ -253,18 +318,39 @@ class PemesananResource extends Resource
                         return '-';
                     })
                     ->html()
-                    ->formatStateUsing(fn ($state) => str($state)->replace("\n", '<br>')),
+                    ->formatStateUsing(fn ($state) => str(e($state))->replace("\n", '<br>'))
+                    // Catatan pelanggan (mis. "less sugar") tampil tepat di bawah item
+                    ->description(function ($record) {
+                        $catatan = trim(preg_replace('/^\[[A-Z]+\]\s*/', '', (string) $record->catatan));
 
+                        return $catatan !== '' ? 'Catatan: ' . str($catatan)->limit(60) : null;
+                    }),
+
+                // Total + status bayar dalam satu kolom agar tabel muat di layar laptop
                 TextColumn::make('total_harga')
                     ->label('Total')
-                    ->money('idr')
+                    ->formatStateUsing(fn ($state) => 'Rp ' . number_format((float) $state, 0, ',', '.'))
                     ->weight('bold')
-                    ->color('success')
-                    ->alignEnd(),
+                    ->color(fn ($record) => match ($record->status) {
+                        'lunas' => 'success',
+                        'batal' => 'danger',
+                        default => 'warning',
+                    })
+                    ->description(fn ($record) => match ($record->status) {
+                        'lunas'       => 'Lunas · ' . match ($record->payment_type) {
+                            'cash' => 'Tunai', 'qris' => 'QRIS', null, '' => '-', default => 'Kartu/online',
+                        },
+                        'belum_lunas' => 'Belum dibayar',
+                        'batal'       => 'Batal',
+                        default       => $record->status,
+                    })
+                    ->alignEnd()
+                    ->sortable(),
 
-                // ✅ Status pembayaran (nilai main dipertahankan, icon dari teman ditambahkan)
+                // Status pembayaran (versi badge) tetap bisa ditampilkan dari menu kolom
                 TextColumn::make('status')
                     ->label('Pembayaran')
+                    ->toggleable(isToggledHiddenByDefault: true)
                     ->badge()
                     ->icon(fn ($state) => match ($state) {
                         'belum_lunas' => 'heroicon-o-clock',
@@ -289,42 +375,32 @@ class PemesananResource extends Resource
                 TextColumn::make('status_pesanan')
                     ->label('Status Pesanan')
                     ->badge()
-                    ->icon(fn ($state) => match ($state) {
-                        'diproses'   => 'heroicon-o-fire',
-                        'diantarkan' => 'heroicon-o-truck',
-                        'selesai'    => 'heroicon-o-check-circle',
-                        default      => 'heroicon-o-question-mark-circle',
-                    })
-                    ->color(fn ($state) => match ($state) {
-                        'diproses'   => 'warning',
-                        'diantarkan' => 'info',
-                        'selesai'    => 'success',
-                        default      => 'gray',
-                    })
-                    ->formatStateUsing(fn ($state) => match ($state) {
-                        'diproses'   => 'Sedang Dimasak',
-                        'diantarkan' => 'Sudah Diantarkan',
-                        'selesai'    => 'Selesai',
-                        default      => $state,
-                    }),
+                    // Pesanan batal / belum dibayar belum dibuat barista, jadi jangan tampil "Sedang Dimasak"
+                    ->icon(fn ($state, Pemesanan $record) => static::tampilanProses($state, $record)[2])
+                    ->color(fn ($state, Pemesanan $record) => static::tampilanProses($state, $record)[1])
+                    ->formatStateUsing(fn ($state, Pemesanan $record) => static::tampilanProses($state, $record)[0]),
 
                 TextColumn::make('catatan')
                     ->label('Catatan')
                     ->limit(40)
                     ->color('gray')
-                    ->size('sm'),
+                    ->size('sm')
+                    ->wrap()
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('sumber')
                     ->label('Sumber')
                     ->badge()
                     ->icon(fn ($state) => $state === 'customer' ? 'heroicon-o-device-phone-mobile' : 'heroicon-o-computer-desktop')
-                    ->color(fn ($state) => $state === 'customer' ? 'info' : 'gray'),
+                    ->color(fn ($state) => $state === 'customer' ? 'info' : 'gray')
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('created_at')
                     ->label('Waktu')
                     ->since()
                     ->color('gray')
-                    ->size('sm'),
+                    ->size('sm')
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->defaultSort('created_at', 'desc')
             ->striped()
@@ -377,73 +453,53 @@ class PemesananResource extends Resource
                     ]),
             ])
             ->actions([
-                // ✅ Tandai Lunas Cash (versi main dipertahankan)
+                // Satu tombol "langkah berikutnya": Lunas → Antar → Selesai
                 Tables\Actions\Action::make('lunas_cash')
-                    ->label('Tandai Lunas (Cash)')
+                    ->label('Lunas')
                     ->icon('heroicon-o-banknotes')
-                    ->color('success')
+                    ->color('warning')
+                    ->button()
+                    ->size('sm')
                     ->visible(fn ($record) => $record->status === 'belum_lunas')
                     ->requiresConfirmation()
-                    ->modalHeading('Konfirmasi Pembayaran Cash')
-                    ->modalDescription('Pastikan pembayaran cash sudah diterima sebelum mengkonfirmasi.')
-                    ->action(function ($record) {
-                        $record->update(['status' => 'lunas']);
-                        if (!$record->jurnal_dibuat) {
-                            JurnalService::jurnalPenjualan($record);
-                            $record->update(['jurnal_dibuat' => true]);
-                        }
+                    ->modalHeading('Konfirmasi pembayaran tunai')
+                    ->modalDescription('Pastikan uang tunai sudah diterima sebelum mengonfirmasi.')
+                    ->modalSubmitActionLabel('Ya, sudah dibayar')
+                    ->action(function (Pemesanan $record) {
+                        $record->tandaiLunas(['payment_type' => $record->payment_type ?: 'cash']);
+
+                        \Filament\Notifications\Notification::make()
+                            ->title('Pesanan ' . $record->kode_pemesanan . ' lunas')
+                            ->success()
+                            ->send();
                     }),
 
-                // ✅ Tambahan dari teman: ActionGroup + Filament Notification
-                Tables\Actions\ActionGroup::make([
-                    Tables\Actions\Action::make('diantarkan')
-                        ->label('Sudah Diantarkan')
-                        ->icon('heroicon-o-truck')
-                        ->color('info')
-                        ->visible(fn ($record) => $record->status_pesanan === 'diproses')
-                        ->requiresConfirmation()
-                        ->modalIcon('heroicon-o-truck')
-                        ->modalHeading('Konfirmasi Pesanan Telah Diantar')
-                        ->modalDescription('Pastikan pesanan sudah diantarkan sebelum mengkonfirmasi.')
-                        ->modalSubmitActionLabel('Ya, Sudah Diantarkan')
-                        ->action(function ($record) {
-                            $record->update(['status_pesanan' => 'diantarkan']);
-
-                            \Filament\Notifications\Notification::make()
-                                ->title('Pesanan sedang diantarkan')
-                                ->info()
-                                ->send();
-                        }),
-
-                    Tables\Actions\Action::make('selesai_pesanan')
-                        ->label('Selesai')
-                        ->icon('heroicon-o-check-circle')
-                        ->color('success')
-                        ->visible(fn ($record) => $record->status_pesanan === 'diantarkan')
-                        ->requiresConfirmation()
-                        ->modalIcon('heroicon-o-check-circle')
-                        ->modalHeading('Selesaikan Pesanan Ini?')
-                        ->modalSubmitActionLabel('Ya, Selesai')
-                        ->action(function ($record) {
-                            $record->update(['status_pesanan' => 'selesai']);
-
-                            \Filament\Notifications\Notification::make()
-                                ->title('Pesanan selesai')
-                                ->success()
-                                ->send();
-                        }),
-                ])
-                    ->label('Proses Pesanan')
-                    ->icon('heroicon-o-fire')
-                    ->color('info')
+                Tables\Actions\Action::make('lanjut')
+                    ->label(fn ($record) => $record->status_pesanan === 'diantarkan' ? 'Selesai' : 'Antar')
+                    ->icon(fn ($record) => $record->status_pesanan === 'diantarkan' ? 'heroicon-o-check-circle' : 'heroicon-o-truck')
+                    ->color(fn ($record) => $record->status_pesanan === 'diantarkan' ? 'success' : 'info')
                     ->button()
-                    ->visible(fn ($record) => $record->status_pesanan !== 'selesai'),
+                    ->size('sm')
+                    ->visible(fn ($record) => $record->status === 'lunas'
+                        && in_array($record->status_pesanan, ['diproses', 'diantarkan'], true))
+                    ->requiresConfirmation()
+                    ->modalHeading(fn ($record) => $record->status_pesanan === 'diantarkan'
+                        ? 'Selesaikan pesanan ini?'
+                        : 'Pesanan sudah diantar ke pelanggan?')
+                    ->modalSubmitActionLabel(fn ($record) => $record->status_pesanan === 'diantarkan' ? 'Ya, selesai' : 'Ya, sudah diantar')
+                    ->action(function (Pemesanan $record) {
+                        $record->lanjutkanStatus();
 
-                Tables\Actions\EditAction::make()
-                    ->icon('heroicon-o-pencil-square'),
+                        \Filament\Notifications\Notification::make()
+                            ->title($record->status_pesanan === 'selesai' ? 'Pesanan selesai' : 'Pesanan diantarkan')
+                            ->success()
+                            ->send();
+                    }),
 
-                Tables\Actions\DeleteAction::make()
-                    ->icon('heroicon-o-trash'),
+                Tables\Actions\ActionGroup::make([
+                    Tables\Actions\EditAction::make(),
+                    Tables\Actions\DeleteAction::make(),
+                ])->tooltip('Lainnya'),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([

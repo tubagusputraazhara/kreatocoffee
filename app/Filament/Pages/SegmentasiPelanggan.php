@@ -11,7 +11,10 @@ class SegmentasiPelanggan extends Page
     protected static ?string $navigationIcon = 'heroicon-o-user-group';
     protected static ?string $navigationLabel = 'Segmentasi Pelanggan';
     protected static ?string $navigationGroup = 'Analisis';
-    protected static ?string $title = 'Segmentasi Pelanggan (K-Means RFM)';
+    protected static ?string $title = 'Segmentasi Pelanggan';
+
+    // Metode ditulis sebagai subjudul supaya judul tetap mudah dipahami pemilik kafe
+    protected ?string $subheading = 'Pelanggan dikelompokkan otomatis dengan K-Means berdasarkan RFM: kapan terakhir belanja, seberapa sering, dan berapa total belanjanya.';
 
     protected static string $view = 'filament.pages.segmentasi-pelanggan';
 
@@ -87,10 +90,10 @@ class SegmentasiPelanggan extends Page
         $result = [];
 
         foreach ($clusters as $clusterId => $clusterSamples) {
-            foreach ($clusterSamples as $sample) {
-                $idx = array_search($sample, $samples);
-
-                if ($idx !== false) {
+            // KMeans mempertahankan key sampel → key = index pelanggan di $rfmData
+            // (array_search sebelumnya salah jika 2 pelanggan punya nilai RFM sama)
+            foreach (array_keys($clusterSamples) as $idx) {
+                if (isset($rfmData[$idx])) {
                     $rfmData[$idx]['cluster'] = $clusterId;
                     $result[] = $rfmData[$idx];
                 }
@@ -117,28 +120,22 @@ class SegmentasiPelanggan extends Page
 
         $ranking = array_keys($clusterAvg);
 
-        $labels = [
-            $ranking[0] => [
-                'label' => 'Pelanggan Setia',
-                'color' => 'success',
-                'badge' => '🟢',
-            ],
-            $ranking[1] => [
-                'label' => 'Pelanggan Potensial',
-                'color' => 'warning',
-                'badge' => '🟡',
-            ],
-            $ranking[2] => [
-                'label' => 'Pelanggan Jarang',
-                'color' => 'danger',
-                'badge' => '🔴',
-            ],
+        // K-Means bisa menghasilkan < 3 cluster (mis. data pelanggan mirip semua),
+        // jadi label dipasang sesuai jumlah cluster yang benar-benar ada.
+        $definisiLabel = [
+            ['label' => 'Pelanggan Setia',     'color' => 'success'],
+            ['label' => 'Pelanggan Potensial', 'color' => 'warning'],
+            ['label' => 'Pelanggan Jarang',    'color' => 'danger'],
         ];
+
+        $labels = [];
+        foreach ($ranking as $urutan => $clusterId) {
+            $labels[$clusterId] = $definisiLabel[min($urutan, 2)];
+        }
 
         foreach ($result as &$row) {
             $row['label'] = $labels[$row['cluster']]['label'];
             $row['color'] = $labels[$row['cluster']]['color'];
-            $row['badge'] = $labels[$row['cluster']]['badge'];
         }
 
         return $result;
@@ -167,21 +164,21 @@ class SegmentasiPelanggan extends Page
         $datasets[] = [
             'label' => 'Pelanggan Setia',
             'data' => $grouped['Pelanggan Setia'],
-            'backgroundColor' => 'rgba(34,197,94,0.8)',
+            'backgroundColor' => 'rgba(79,125,67,0.85)',   // matcha
             'pointRadius' => 8,
         ];
 
         $datasets[] = [
             'label' => 'Pelanggan Potensial',
             'data' => $grouped['Pelanggan Potensial'],
-            'backgroundColor' => 'rgba(234,179,8,0.8)',
+            'backgroundColor' => 'rgba(227,161,74,0.9)',   // karamel
             'pointRadius' => 8,
         ];
 
         $datasets[] = [
             'label' => 'Pelanggan Jarang',
             'data' => $grouped['Pelanggan Jarang'],
-            'backgroundColor' => 'rgba(239,68,68,0.8)',
+            'backgroundColor' => 'rgba(200,65,46,0.85)',   // ceri
             'pointRadius' => 8,
         ];
 

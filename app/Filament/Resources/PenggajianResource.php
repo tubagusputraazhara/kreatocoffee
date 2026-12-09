@@ -60,15 +60,11 @@ class PenggajianResource extends Resource
                     ->schema([
                         Grid::make(2)->schema([
                             TextInput::make('id_penggajian')
-                            ->label('ID Penggajian')
-                            ->default(function () {
-                            $count = \App\Models\Penggajian::count();
-                            $nextNumber = $count + 1; //Menentukan nomor urut berikutnya
-                            return 'GJI' . str_pad($nextNumber, 2, '0', STR_PAD_LEFT); 
-                        })
-                            ->readOnly() // Membuat kotak input tidak bisa diedit manual oleh user
-                            ->required() // Wajib untuk diisi
-                            ->unique(ignoreRecord: true),
+                                ->label('ID Penggajian')
+                                ->default(fn () => Penggajian::kodeBerikutnya())
+                                ->disabled()
+                                ->dehydrated(false)
+                                ->helperText('Dibuat otomatis'),
 
                             Select::make('id_karyawan')
                                 ->label('Karyawan')
@@ -76,11 +72,9 @@ class PenggajianResource extends Resource
                                 ->searchable()
                                 ->live()
                                 // Tampilkan format: "KYN001"
-                                ->options(
-                                    Karyawan::all()->mapWithKeys(fn ($k) => [
-                                        $k->id_karyawan => $k->id_karyawan . ' - ' . $k->nama
-                                    ])
-                                )
+                                ->options(fn () => Karyawan::orderBy('nama')->get()->mapWithKeys(fn ($k) => [
+                                    $k->id_karyawan => $k->id_karyawan . ' - ' . $k->nama . ' (' . $k->jabatan . ')',
+                                ]))
                                 ->afterStateUpdated(function (Get $get, Set $set, ?string $state) {
                                     if ($state) {
                                         $karyawan = Karyawan::find($state);
@@ -228,22 +222,22 @@ class PenggajianResource extends Resource
 
                 TextColumn::make('gaji_pokok')
                     ->label('Gaji Pokok')
-                    ->money('IDR')
+                    ->rupiah()
                     ->sortable(),
 
                 TextColumn::make('tunjangan')
                     ->label('Tunjangan')
-                    ->money('IDR')
+                    ->rupiah()
                     ->sortable(),
 
                 TextColumn::make('potongan')
                     ->label('Potongan')
-                    ->money('IDR')
+                    ->rupiah()
                     ->sortable(),
 
                 TextColumn::make('gaji_bersih')
                     ->label('Gaji Bersih')
-                    ->money('IDR')
+                    ->rupiah()
                     ->sortable()
                     ->weight('bold'),
 
@@ -278,7 +272,7 @@ class PenggajianResource extends Resource
 
                 SelectFilter::make('id_karyawan')
                     ->label('Karyawan')
-                    ->options(Karyawan::all()->pluck('nama', 'id_karyawan'))
+                    ->relationship('karyawan', 'nama')
                     ->searchable(),
             ])
             ->actions([
@@ -289,25 +283,31 @@ class PenggajianResource extends Resource
 
             // tombol tambahan
             ->headerActions([
-                // tombol export csv dan excel
-                ExportAction::make()->exporter(PenggajianExporter::class)->color('success'),
+                // Semua unduhan dikumpulkan di satu tombol supaya kepala tabel tidak ramai
+                Tables\Actions\ActionGroup::make([
+                    // tombol export csv dan excel
+                    ExportAction::make()->label('Excel / CSV')->icon('heroicon-o-table-cells')->exporter(PenggajianExporter::class),
 
-                // tombol unduh PDF
-                Action::make('downloadPdf')
-                    ->label('Unduh PDF')
-                    ->icon('heroicon-o-document-arrow-down')
-                    ->color('success')
-                    ->action(function () {
-                        $penggajians = Penggajian::with('karyawan')->get();
+                    // tombol unduh PDF
+                    Action::make('downloadPdf')
+                        ->label('PDF')
+                        ->icon('heroicon-o-document-arrow-down')
+                        ->action(function () {
+                            $penggajians = Penggajian::with('karyawan')->get();
 
-                        $pdf = Pdf::loadView('pdf.penggajian', ['penggajians' => $penggajians])
-                            ->setPaper('a4', 'landscape'); // landscape karena kolom banyak
+                            $pdf = Pdf::loadView('pdf.penggajian', ['penggajians' => $penggajians])
+                                ->setPaper('a4', 'landscape'); // landscape karena kolom banyak
 
-                        return response()->streamDownload(
-                            fn () => print($pdf->output()),
-                            'laporan-penggajian.pdf'
-                        );
-                    })
+                            return response()->streamDownload(
+                                fn () => print($pdf->output()),
+                                'laporan-penggajian.pdf'
+                            );
+                        })
+                ])
+                    ->label('Ekspor')
+                    ->icon('heroicon-m-arrow-down-tray')
+                    ->color('gray')
+                    ->button(),
             ])
 
             ->bulkActions([

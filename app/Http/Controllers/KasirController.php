@@ -2,373 +2,412 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\Menu;
-use App\Models\Pemesanan;
 use App\Models\DetailPemesanan;
+use App\Models\Menu;
 use App\Models\Pelanggan;
-use Illuminate\Support\Facades\DB;
+use App\Models\Pemesanan;
+use App\Models\Pengaturan;
+use App\Services\MidtransService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Services\JurnalService;
-use Midtrans\Config;
-use Midtrans\CoreApi;       // ✅ Tambahan dari teman: untuk QRIS via Core API
-use Midtrans\Snap;
-use Midtrans\Transaction;   // ✅ Tambahan dari teman: untuk polling status
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Midtrans\CoreApi;
 use Midtrans\Notification;
+use Midtrans\Snap;
 
 class KasirController extends Controller
 {
+    /** Login & peran sudah dicek middleware `auth` + `peran:admin,kasir` */
     public function index()
     {
-        if (!Auth::check()) {
-            return view('login');
-        }
+        $pelanggans = Pelanggan::orderBy('nama_pelanggan')->get();
+        // Menu yang ditandai "habis" oleh admin tidak ditampilkan
+        $menus       = Menu::kelompokPerKategori(Menu::tersedia()->get());
+        $daftarMeja  = Pengaturan::daftarMeja();
+        $metodeAktif = Pengaturan::metodeKasir();
 
-        $pelanggans = Pelanggan::all();
-        $menus      = Menu::all()->groupBy('kategori');
+        $ringkasanHariIni = [
+            'transaksi' => Pemesanan::whereDate('created_at', today())->where('status', 'lunas')->count(),
+            'omzet'     => (float) Pemesanan::whereDate('created_at', today())->where('status', 'lunas')->sum('total_harga'),
+        ];
 
-        return view('kasir.index', compact('pelanggans', 'menus'));
+        return view('kasir.index', compact('pelanggans', 'menus', 'daftarMeja', 'metodeAktif', 'ringkasanHariIni'));
     }
 
-    public function addToCart(Request $request)
+    // =====================================================================
+    // DAFTAR PESANAN AKTIF (antrean bar) — dipakai tab "Pesanan" di kasir
+    // =====================================================================
+
+    /**
+     * Pesanan yang masih perlu ditangani: belum dibayar, sedang dibuat, atau sedang diantar.
+     * Termasuk pesanan pelanggan dari meja (sumber "customer").
+     */
+    public function pesananAktif()
     {
-        $cart = session()->get('kasir_cart', []);
-        $id   = $request->id_menu;
-
-        if (isset($cart[$id])) {
-            $cart[$id]['qty']++;
-        } else {
-            $cart[$id] = [
-                'id_menu'   => $id,
-                'nama_menu' => $request->nama_menu,
-                'harga'     => $request->harga,
-                'qty'       => 1,
-            ];
-        }
-
-        session()->put('kasir_cart', $cart);
-
-        $total = collect($cart)->sum(fn($i) => $i['harga'] * $i['qty']);
+        $pesanan = Pemesanan::with('details')
+            ->where('status', '!=', 'batal')
+            ->where('created_at', '>=', now()->subDay())
+            ->where(fn ($q) => $q->where('status', 'belum_lunas')
+                ->orWhereIn('status_pesanan', ['diproses', 'diantarkan'])
+                ->orWhereNull('status_pesanan'))
+            ->oldest()
+            ->limit(100)
+            ->get()
+            ->map(fn (Pemesanan $p) => $this->ringkasPesanan($p));
 
         return response()->json([
             'success' => true,
-            'cart'    => $cart,
-            'total'   => $total,
+            'pesanan' => $pesanan,
+            'ringkasan' => [
+                'transaksi' => Pemesanan::whereDate('created_at', today())->where('status', 'lunas')->count(),
+                'omzet'     => (float) Pemesanan::whereDate('created_at', today())->where('status', 'lunas')->sum('total_harga'),
+            ],
         ]);
     }
 
-    // ✅ Tambahan dari teman: hapus item dari cart
-    public function removeFromCart(Request $request)
+    /** Majukan status: Sedang dibuat → Diantar → Selesai */
+    public function lanjutkanPesanan(Pemesanan $pemesanan)
     {
-        $cart = session()->get('kasir_cart', []);
-        $id   = $request->id_menu;
-
-        if (isset($cart[$id])) {
-            unset($cart[$id]);
+        if ($pemesanan->status !== 'lunas') {
+            return response()->json(['success' => false, 'message' => 'Pesanan belum dibayar. Terima pembayaran dulu.'], 422);
         }
 
-        session()->put('kasir_cart', $cart);
+        if (! $pemesanan->lanjutkanStatus()) {
+            return response()->json(['success' => false, 'message' => 'Status pesanan sudah berubah. Daftar dimuat ulang.'], 409);
+        }
 
-        $total = collect($cart)->sum(fn($i) => $i['harga'] * $i['qty']);
+        return response()->json(['success' => true, 'pesanan' => $this->ringkasPesanan($pemesanan->load('details'))]);
+    }
 
-        return response()->json([
-            'success' => true,
-            'cart'    => $cart,
-            'total'   => $total,
-        ]);
+    /** Pelanggan yang pesan dari meja memilih bayar tunai di kasir */
+    public function terimaTunai(Pemesanan $pemesanan)
+    {
+        if ($pemesanan->status !== 'belum_lunas') {
+            return response()->json(['success' => false, 'message' => 'Pesanan ini tidak menunggu pembayaran.'], 422);
+        }
+
+        if (! in_array('cash', Pengaturan::metodeKasir(), true)) {
+            return response()->json(['success' => false, 'message' => 'Pembayaran tunai sedang dinonaktifkan admin.'], 422);
+        }
+
+        $pemesanan->tandaiLunas(['payment_type' => 'cash']);
+
+        return response()->json(['success' => true, 'pesanan' => $this->ringkasPesanan($pemesanan->fresh('details'))]);
+    }
+
+    /** Batalkan pesanan yang belum dibayar */
+    public function batalkanPesanan(Pemesanan $pemesanan)
+    {
+        if ($pemesanan->status !== 'belum_lunas') {
+            return response()->json(['success' => false, 'message' => 'Hanya pesanan yang belum dibayar yang bisa dibatalkan.'], 422);
+        }
+
+        return $this->cancel($pemesanan->kode_pemesanan);
+    }
+
+    private function ringkasPesanan(Pemesanan $p): array
+    {
+        return [
+            'id'             => $p->id_pemesanan,
+            'kode'           => $p->kode_pemesanan,
+            // Label singkat di kartu: #12 untuk kode baru (ORD-12-M7), 4 karakter terakhir untuk kode lama
+            'label'          => preg_match('/^ORD-(\d{1,9})(?:-(?:M\d+|BP))?$/', (string) $p->kode_pemesanan, $m)
+                ? '#' . $m[1]
+                : '#' . substr((string) $p->kode_pemesanan, -4),
+            'nama'           => $p->nama_pemesan,
+            'meja'           => $p->jenis_pemesanan === 'take_away' ? null : $p->no_meja,
+            'jenis'          => $p->jenis_pemesanan,
+            'sumber'         => $p->sumber,
+            'status'         => $p->status,
+            'status_pesanan' => $p->status_pesanan ?? 'diproses',
+            'metode'         => $p->payment_type,
+            'total'          => (int) round((float) $p->total_harga),
+            'catatan'        => trim(preg_replace('/^\[[^\]]+\]\s*/', '', (string) $p->catatan)),
+            'jam'            => $p->created_at?->format('H:i'),
+            'dibuat'         => $p->created_at?->toIso8601String(),
+            'items'          => $p->details->map(fn ($d) => ['nama' => $d->nama_menu, 'qty' => (int) $d->qty])->values(),
+        ];
     }
 
     public function checkout(Request $request)
     {
-        $items = $request->input('items', []);
+        $data = $request->validate([
+            'nama_pelanggan'  => ['required', 'string', 'max:100'],
+            'jenis_pemesanan' => ['required', Rule::in(['dine_in', 'take_away'])],
+            'meja'            => ['nullable', 'required_if:jenis_pemesanan,dine_in', 'string', Rule::in(Pengaturan::daftarMeja())],
+            'catatan'         => ['nullable', 'string', 'max:500'],
+            // Hanya metode yang diaktifkan admin di Pengaturan Toko
+            'metode'          => ['required', Rule::in(Pengaturan::metodeKasir())],
+            'uang_diterima'   => ['nullable', 'numeric', 'min:0'],
+            'items'           => ['required', 'array', 'min:1'],
+            'items.*.id'      => ['required', 'string'],
+            'items.*.qty'     => ['required', 'integer', 'min:1', 'max:999'],
+        ], [
+            'nama_pelanggan.required' => 'Nama pelanggan wajib diisi.',
+            'meja.required_if'        => 'Meja wajib dipilih untuk pesanan Dine In.',
+            'meja.in'                 => 'Meja tidak valid. Muat ulang halaman kasir.',
+            'metode.in'               => 'Metode pembayaran ini sedang dinonaktifkan admin.',
+            'items.required'          => 'Keranjang masih kosong.',
+        ]);
 
-        if (empty($items)) {
-            return response()->json(['success' => false, 'message' => 'Keranjang kosong'], 400);
+        // Harga & nama menu SELALU diambil dari database, bukan dari browser.
+        // Menu yang ditandai habis tidak bisa dijual.
+        $menus = Menu::tersedia()->whereIn('id_menu', collect($data['items'])->pluck('id'))->get()->keyBy('id_menu');
+
+        $items = collect($data['items'])
+            ->groupBy('id')
+            ->map(function ($baris, $idMenu) use ($menus) {
+                $menu = $menus->get($idMenu);
+
+                return $menu ? [
+                    'menu' => $menu,
+                    'qty'  => (int) $baris->sum('qty'),
+                ] : null;
+            })
+            ->filter()
+            ->values();
+
+        if ($items->isEmpty() || $items->count() !== collect($data['items'])->pluck('id')->unique()->count()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Ada menu yang sudah habis atau tidak ditemukan. Muat ulang halaman kasir.',
+            ], 422);
         }
 
-        if (empty($request->nama_pelanggan)) {
-            return response()->json(['success' => false, 'message' => 'Pelanggan belum dipilih'], 422);
+        $metode = $data['metode'];
+        $total  = $items->sum(fn ($i) => (int) round((float) $i['menu']->harga) * $i['qty']);
+
+        if ($metode === 'cash' && isset($data['uang_diterima']) && (float) $data['uang_diterima'] < $total) {
+            return response()->json(['success' => false, 'message' => 'Uang yang diterima kurang dari total.'], 422);
         }
 
-        if (empty($request->meja)) {
-            return response()->json(['success' => false, 'message' => 'Meja belum dipilih'], 422);
-        }
-
-        $metode = $request->input('metode', 'qris');
-
-        // ✅ Tambahan dari teman: match expression untuk label metode (lebih clean, + support debit)
         $labelMetode = match ($metode) {
             'cash'  => 'CASH',
             'debit' => 'DEBIT/KARTU',
             default => 'QRIS',
         };
-        $catatanFinal = trim('[' . $labelMetode . '] ' . ($request->catatan ?? ''));
 
         try {
-            $pemesanan = DB::transaction(function () use ($request, $items, $metode, $catatanFinal) {
-                $kodePemesanan = 'ORD-' . now()->format('YmdHis');
-                $total         = collect($items)->sum(fn($i) => $i['harga'] * $i['qty']);
-
+            $pemesanan = DB::transaction(function () use ($data, $items, $total, $labelMetode) {
+                // kode_pemesanan (ORD-<nomor>-M<meja> / -BP) dibuat otomatis oleh model
                 $pemesanan = Pemesanan::create([
-                    'kode_pemesanan' => $kodePemesanan,
-                    'nama_pemesan'   => $request->nama_pelanggan,
-                    'no_meja'        => $request->meja,
-                    'sumber'         => 'kasir',
-                    'total_harga'    => $total,
-                    // ✅ Nilai status versi main dipertahankan (lunas/belum_lunas)
-                    'status'         => $metode === 'cash' ? 'lunas' : 'belum_lunas',
-                    'status_pesanan' => 'diproses',
-                    'catatan'        => $catatanFinal,
+                    'nama_pemesan'    => $data['nama_pelanggan'],
+                    'jenis_pemesanan' => $data['jenis_pemesanan'],
+                    'no_meja'         => $data['jenis_pemesanan'] === 'dine_in' ? $data['meja'] : null,
+                    'sumber'          => 'kasir',
+                    'total_harga'     => $total,
+                    'status'          => 'belum_lunas',
+                    'status_pesanan'  => 'diproses',
+                    'catatan'         => trim('[' . $labelMetode . '] ' . ($data['catatan'] ?? '')),
                 ]);
 
                 foreach ($items as $item) {
+                    $harga = (int) round((float) $item['menu']->harga);
+
                     DetailPemesanan::create([
                         'id_pemesanan' => $pemesanan->id_pemesanan,
-                        'id_menu'      => $item['id'],
-                        'nama_menu'    => $item['nama'],
-                        'harga_satuan' => $item['harga'],
+                        'id_menu'      => $item['menu']->id_menu,
+                        'nama_menu'    => $item['menu']->nama_menu,
+                        'harga_satuan' => $harga,
                         'qty'          => $item['qty'],
-                        'subtotal'     => $item['harga'] * $item['qty'],
+                        'subtotal'     => $harga * $item['qty'],
                     ]);
                 }
 
-                return $pemesanan;
+                return $pemesanan->load('details');
             });
         } catch (\Throwable $e) {
             report($e);
-            return response()->json([
-                'success' => false,
-                'message' => 'Gagal menyimpan pesanan: ' . $e->getMessage(),
-            ], 500);
+
+            return response()->json(['success' => false, 'message' => 'Gagal menyimpan pesanan. Silakan coba lagi.'], 500);
         }
 
-        // ✅ Pembayaran cash langsung
+        // ---------- CASH: langsung lunas ----------
         if ($metode === 'cash') {
-            $this->buatJurnalAman($pemesanan);
-            session()->forget('kasir_cart');
+            $pemesanan->tandaiLunas(['payment_type' => 'cash']);
 
             return response()->json([
                 'success'      => true,
                 'metode'       => 'cash',
+                'order_id'     => $pemesanan->kode_pemesanan,
                 'pemesanan_id' => $pemesanan->id_pemesanan,
+                'total'        => (int) $total,
+                'kembalian'    => isset($data['uang_diterima']) ? (int) $data['uang_diterima'] - (int) $total : 0,
             ]);
         }
 
-        // ✅ Tambahan dari teman: pembayaran Debit/Kartu via Midtrans Snap
+        $payload = [
+            'transaction_details' => [
+                // ID unik khusus Midtrans; kasir & struk tetap menampilkan kode_pemesanan
+                'order_id'     => $pemesanan->siapkanOrderIdMidtrans(),
+                'gross_amount' => (int) $total,
+            ],
+            'item_details'     => MidtransService::itemDetails($pemesanan),
+            'customer_details' => ['first_name' => $pemesanan->nama_pemesan],
+        ];
+
+        // ---------- DEBIT/KARTU: Midtrans Snap popup ----------
         if ($metode === 'debit') {
             try {
-                $this->setupMidtrans();
-
-                $params = [
-                    'transaction_details' => [
-                        'order_id'     => $pemesanan->kode_pemesanan,
-                        'gross_amount' => (int) $pemesanan->total_harga,
-                    ],
-                    'customer_details' => [
-                        'first_name' => $pemesanan->nama_pemesan,
-                    ],
-                    'item_details' => collect($items)->map(fn($item) => [
-                        'id'       => $item['id'],
-                        'price'    => (int) $item['harga'],
-                        'quantity' => (int) $item['qty'],
-                        'name'     => substr($item['nama'], 0, 50),
-                    ])->values()->toArray(),
-                ];
-
-                $snapToken = Snap::getSnapToken($params);
+                MidtransService::configure();
+                $snapToken = Snap::getSnapToken($payload);
             } catch (\Throwable $e) {
                 report($e);
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Gagal membuat transaksi Snap: ' . $e->getMessage(),
-                ], 500);
+                $pemesanan->update(['status' => 'batal']);
+
+                return response()->json(['success' => false, 'message' => self::pesanGagalMidtrans($e, 'Transaksi kartu')], 502);
             }
 
-            session(['kasir_pemesanan_id' => $pemesanan->id_pemesanan]);
+            $pemesanan->update(['snap_token' => $snapToken]);
 
             return response()->json([
                 'success'    => true,
                 'metode'     => 'debit',
                 'order_id'   => $pemesanan->kode_pemesanan,
                 'snap_token' => $snapToken,
+                'total'      => (int) $total,
             ]);
         }
 
-        // ✅ Pembayaran QRIS via Midtrans Core API (tambahan dari teman — QR langsung tanpa popup Snap)
+        // ---------- QRIS: Midtrans Core API (QR tampil langsung) ----------
         try {
-            $this->setupMidtrans();
+            MidtransService::configure();
 
-            $params = [
-                'payment_type' => 'qris',
-                'transaction_details' => [
-                    'order_id'     => $pemesanan->kode_pemesanan,
-                    'gross_amount' => (int) $pemesanan->total_harga,
-                ],
-                'item_details' => collect($items)->map(fn($item) => [
-                    'id'       => $item['id'],
-                    'price'    => (int) $item['harga'],
-                    'quantity' => (int) $item['qty'],
-                    'name'     => substr($item['nama'], 0, 50),
-                ])->values()->toArray(),
-                'customer_details' => [
-                    'first_name' => $pemesanan->nama_pemesan,
-                ],
-            ];
-
-            $charge = CoreApi::charge($params);
-
-            // Normalisasi respons ke array supaya aman diakses
+            $charge    = CoreApi::charge(['payment_type' => 'qris'] + $payload);
             $chargeArr = is_array($charge) ? $charge : json_decode(json_encode($charge), true);
 
-            $qrUrl = null;
-            foreach (($chargeArr['actions'] ?? []) as $action) {
-                if (($action['name'] ?? null) === 'generate-qr-code') {
-                    $qrUrl = $action['url'];
-                    break;
-                }
-            }
+            $qrUrl = collect($chargeArr['actions'] ?? [])
+                ->firstWhere('name', 'generate-qr-code')['url'] ?? null;
 
-            if (!$qrUrl) {
-                throw new \Exception('URL QRIS tidak ditemukan pada respons Midtrans.');
+            if (! $qrUrl) {
+                throw new \RuntimeException('URL QRIS tidak ditemukan pada respons Midtrans.');
             }
         } catch (\Throwable $e) {
             report($e);
-            return response()->json([
-                'success' => false,
-                'message' => 'Gagal membuat QRIS: ' . $e->getMessage(),
-            ], 500);
+            $pemesanan->update(['status' => 'batal']);
+
+            return response()->json(['success' => false, 'message' => self::pesanGagalMidtrans($e, 'QRIS')], 502);
         }
 
-        session([
-            'kasir_snap_token'   => null,
-            'kasir_pemesanan_id' => $pemesanan->id_pemesanan,
-        ]);
+        $pemesanan->update(['payment_type' => 'qris']);
 
         return response()->json([
             'success'  => true,
             'metode'   => 'qris',
             'order_id' => $pemesanan->kode_pemesanan,
             'qr_url'   => $qrUrl,
-            'total'    => (int) $pemesanan->total_harga,
+            'total'    => (int) $total,
         ]);
     }
 
+    /**
+     * Dipanggil browser setelah popup Snap sukses.
+     * Status TIDAK dipercaya dari browser — selalu dicek ulang ke Midtrans.
+     */
     public function paymentSuccess(Request $request)
     {
-        $pemesananId = session('kasir_pemesanan_id');
-        $orderId     = $request->order_id;
+        $request->validate(['order_id' => ['required', 'string']]);
 
-        $pemesanan = $pemesananId
-            ? Pemesanan::find($pemesananId)
-            : Pemesanan::where('kode_pemesanan', $orderId)->first();
-
-        if ($pemesanan && !$pemesanan->jurnal_dibuat) {
-            // ✅ Nilai status versi main dipertahankan
-            $pemesanan->update(['status' => 'lunas']);
-            $this->buatJurnalAman($pemesanan);
-            $pemesanan->update(['jurnal_dibuat' => true]);
-        }
-
-        session()->forget(['kasir_cart', 'kasir_snap_token', 'kasir_pemesanan_id']);
-
-        return response()->json(['success' => true]);
+        return $this->checkStatus($request->order_id);
     }
 
     /**
-     * ✅ Tambahan dari teman: polling status pembayaran QRIS.
+     * Polling status pembayaran QRIS / kartu.
      * Route: GET /kasir/check-status/{orderId}
      */
     public function checkStatus(string $orderId)
     {
-        try {
-            $this->setupMidtrans();
+        $pemesanan = Pemesanan::kodeAtauOrderId($orderId)->first();
 
-            $status = Transaction::status($orderId);
-        } catch (\Throwable $e) {
-            report($e);
-            return response()->json([
-                'success' => false,
-                'message' => 'Gagal mengecek status: ' . $e->getMessage(),
-            ], 500);
+        if (! $pemesanan) {
+            return response()->json(['success' => false, 'message' => 'Pesanan tidak ditemukan.'], 404);
         }
 
-        $statusArr         = is_array($status) ? $status : json_decode(json_encode($status), true);
-        $transactionStatus = $statusArr['transaction_status'] ?? null;
-        $fraudStatus       = $statusArr['fraud_status'] ?? null;
+        if ($pemesanan->status === 'lunas') {
+            return response()->json(['success' => true, 'transaction_status' => 'settlement', 'lunas' => true]);
+        }
 
-        $pemesanan  = Pemesanan::where('kode_pemesanan', $orderId)->first();
-        $sudahLunas = false;
-
-        if ($pemesanan && in_array($transactionStatus, ['capture', 'settlement'])) {
-            if ($fraudStatus === 'accept' || $fraudStatus === null) {
-                // ✅ Nilai status versi main dipertahankan
-                if ($pemesanan->status !== 'lunas') {
-                    $pemesanan->update(['status' => 'lunas']);
-                    $this->buatJurnalAman($pemesanan);
-                }
-                $sudahLunas = true;
-            }
-        } elseif ($pemesanan && in_array($transactionStatus, ['deny', 'expire', 'cancel'])) {
-            $pemesanan->update(['status' => 'batal']);
+        try {
+            $transactionStatus = MidtransService::sinkronkan($pemesanan, MidtransService::status($pemesanan->orderIdMidtrans()));
+        } catch (\Throwable $e) {
+            // 404 dari Midtrans = QR belum discan, anggap masih pending
+            return response()->json(['success' => true, 'transaction_status' => 'pending', 'lunas' => false]);
         }
 
         return response()->json([
             'success'            => true,
             'transaction_status' => $transactionStatus,
-            'lunas'              => $sudahLunas,
+            'lunas'              => $pemesanan->fresh()->status === 'lunas',
         ]);
     }
 
+    /**
+     * Batalkan pesanan yang belum dibayar (modal QRIS ditutup kasir).
+     */
+    public function cancel(string $orderId)
+    {
+        $pemesanan = Pemesanan::kodeAtauOrderId($orderId)->where('status', 'belum_lunas')->first();
+
+        if ($pemesanan) {
+            try {
+                MidtransService::configure();
+                \Midtrans\Transaction::cancel($pemesanan->orderIdMidtrans());
+            } catch (\Throwable $e) {
+                // transaksi mungkin belum terdaftar di Midtrans; abaikan
+            }
+
+            $pemesanan->update(['status' => 'batal']);
+        }
+
+        return response()->json(['success' => true]);
+    }
+
+    /**
+     * Webhook / HTTP Notification dari Midtrans.
+     * Set URL ini di dashboard Midtrans: https://domain-anda/midtrans/callback
+     */
     public function midtransCallback(Request $request)
     {
-        // ✅ Pakai setupMidtrans() (refactor dari teman)
-        $this->setupMidtrans();
+        try {
+            MidtransService::configure();
+            // new Notification() mengambil ulang status dari API Midtrans (terverifikasi)
+            $notif = new Notification();
+        } catch (\Throwable $e) {
+            report($e);
 
-        $notif = new Notification();
+            return response()->json(['message' => 'Notifikasi tidak valid'], 400);
+        }
 
-        $orderId           = $notif->order_id;
-        $transactionStatus = $notif->transaction_status;
-        $fraudStatus       = $notif->fraud_status;
+        $pemesanan = Pemesanan::kodeAtauOrderId((string) $notif->order_id)->first();
 
-        $pemesanan = Pemesanan::where('kode_pemesanan', $orderId)->first();
-
-        if (!$pemesanan) {
+        if (! $pemesanan) {
             return response()->json(['message' => 'Pemesanan tidak ditemukan'], 404);
         }
 
-        if ($transactionStatus === 'capture' || $transactionStatus === 'settlement') {
-            if ($fraudStatus === 'accept' || $fraudStatus === null) {
-                // ✅ Nilai status versi main dipertahankan
-                $pemesanan->update(['status' => 'lunas']);
-                $this->buatJurnalAman($pemesanan);
-            }
-        } elseif ($transactionStatus === 'pending') {
-            // ✅ Nilai status versi main dipertahankan
-            $pemesanan->update(['status' => 'belum_lunas']);
-        } elseif (in_array($transactionStatus, ['deny', 'expire', 'cancel'])) {
-            $pemesanan->update(['status' => 'batal']);
-        }
+        MidtransService::sinkronkan($pemesanan, [
+            'transaction_status' => $notif->transaction_status ?? null,
+            'fraud_status'       => $notif->fraud_status ?? null,
+            'payment_type'       => $notif->payment_type ?? null,
+        ]);
 
         return response()->json(['message' => 'OK']);
     }
 
     /**
-     * ✅ Tambahan dari teman: ekstrak konfigurasi Midtrans ke method tersendiri.
+     * Pesan galat Midtrans yang bisa ditindaklanjuti kasir (detail teknis tetap di log).
      */
-    private function setupMidtrans(): void
+    private static function pesanGagalMidtrans(\Throwable $e, string $apa): string
     {
-        Config::$serverKey    = env('MIDTRANS_SERVER_KEY');
-        Config::$isProduction = env('MIDTRANS_IS_PRODUCTION', false);
-        Config::$isSanitized  = true;
-        Config::$is3ds        = true;
-    }
+        $pesan = $e->getMessage();
 
-    private function buatJurnalAman(Pemesanan $pemesanan): void
-    {
-        try {
-            JurnalService::jurnalPenjualan($pemesanan);
-        } catch (\Throwable $e) {
-            report($e);
-        }
+        return match (true) {
+            $e->getCode() === 401 || str_contains($pesan, '401')
+                => "$apa belum bisa dibuat: kunci Midtrans ditolak. Minta admin memeriksa MIDTRANS_SERVER_KEY & MIDTRANS_IS_PRODUCTION di .env. Sementara pakai Tunai.",
+            stripos($pesan, 'curl') !== false || stripos($pesan, 'timed out') !== false
+                => "$apa belum bisa dibuat: tidak terhubung ke Midtrans. Periksa internet lalu coba lagi, atau pakai Tunai.",
+            default
+                => "$apa belum bisa dibuat. Coba lagi sebentar, atau pakai Tunai.",
+        };
     }
 }

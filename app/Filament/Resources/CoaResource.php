@@ -101,16 +101,18 @@ class CoaResource extends Resource
     {
         return $table
             ->columns([
+                // ID internal & tanggal dibuat disembunyikan bawaan (bisa ditampilkan lewat tombol kolom)
                 TextColumn::make('id_coa')
                     ->label('ID')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('kode_akun')
                     ->label('Kode Akun')
                     ->searchable()
                     ->sortable()
                     ->badge()
-                    ->color('primary'),
+                    ->color('gray'),
 
                 TextColumn::make('nama_akun')
                     ->label('Nama Akun')
@@ -134,8 +136,8 @@ class CoaResource extends Resource
                     ->label('Jenis')
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
-                        'Debit'  => 'success',
-                        'Kredit' => 'danger',
+                        'Debit'  => 'info',
+                        'Kredit' => 'gray',
                         default  => 'gray',
                     }),
 
@@ -151,7 +153,8 @@ class CoaResource extends Resource
                 TextColumn::make('tanggal_dibuat')
                     ->label('Tanggal Dibuat')
                     ->date('d M Y')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('status_akun')
                     ->label('Status')

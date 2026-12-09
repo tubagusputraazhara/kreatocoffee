@@ -18,7 +18,8 @@ class KaryawanExporter extends Exporter
             ExportColumn::make('nama')->label('Nama'),
             ExportColumn::make('jenis_kelamin')->label('Jenis Kelamin'),
             ExportColumn::make('tanggal_lahir')->label('Tanggal Lahir'),
-            ExportColumn::make('gaji')->label('Gaji'),
+            ExportColumn::make('jabatan')->label('Jabatan'),
+            ExportColumn::make('alamat')->label('Alamat'),
         ];
     }
 

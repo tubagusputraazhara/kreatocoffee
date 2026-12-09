@@ -26,19 +26,23 @@ class BiayaOperasionalStats extends BaseWidget
         return [
             Stat::make('Total Biaya Operasional', 'Rp ' . number_format($totalBiaya, 0, ',', '.'))
                 ->description('Total seluruh pengeluaran')
-                ->color('danger'),
+                ->descriptionIcon('heroicon-m-banknotes')
+                ->color('gray'),
 
             Stat::make('Biaya Bulan Ini', 'Rp ' . number_format($biayaBulanIni, 0, ',', '.'))
                 ->description('Akumulasi bulan berjalan')
-                ->color('warning'),
+                ->descriptionIcon('heroicon-m-calendar-days')
+                ->color('gray'),
 
             Stat::make('Transaksi Minggu Ini', $transaksiMingguIni)
                 ->description('Jumlah transaksi biaya minggu ini')
-                ->color('info'),
+                ->descriptionIcon('heroicon-m-receipt-percent')
+                ->color('gray'),
 
             Stat::make('Pengeluaran Terbesar', 'Rp ' . number_format($pengeluaranTerbesar, 0, ',', '.'))
                 ->description('Nominal biaya tertinggi')
-                ->color('success'),
+                ->descriptionIcon('heroicon-m-arrow-trending-up')
+                ->color('warning'),
         ];
     }
 }

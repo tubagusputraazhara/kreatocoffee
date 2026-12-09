@@ -17,8 +17,12 @@ class SupplierResource extends Resource
 {
     protected static ?string $model = Supplier::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
+    protected static ?string $navigationIcon = 'heroicon-o-truck';
     protected static ?string $navigationGroup = 'Master Data';
+    protected static ?string $navigationLabel = 'Supplier';
+    protected static ?string $modelLabel = 'Supplier';
+    protected static ?string $pluralModelLabel = 'Supplier';
+    protected static ?int $navigationSort = 4;
 
     public static function form(Form $form): Form
     {
@@ -76,7 +80,9 @@ class SupplierResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('bahan_baku_id')
+                Tables\Columns\TextColumn::make('bahanBaku.nama_bahan')
+                    ->label('Bahan Baku')
+                    ->badge()
                     ->searchable(),
                 Tables\Columns\TextColumn::make('nama_supplier')
                     ->searchable(),
@@ -85,8 +91,13 @@ class SupplierResource extends Resource
                 Tables\Columns\TextColumn::make('jumlah')
                     ->numeric()
                     ->sortable(),
+                Tables\Columns\TextColumn::make('satuan'),
                 Tables\Columns\TextColumn::make('harga_satuan')
-                    ->numeric()
+                    ->rupiah()
+                    ->sortable(),
+                Tables\Columns\TextColumn::make('total')
+                    ->rupiah()
+                    ->weight('bold')
                     ->sortable(),
                 Tables\Columns\TextColumn::make('created_at')
                     ->dateTime()
@@ -102,6 +113,7 @@ class SupplierResource extends Resource
             ])
             ->actions([
                 Tables\Actions\EditAction::make(),
+                Tables\Actions\DeleteAction::make(),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([

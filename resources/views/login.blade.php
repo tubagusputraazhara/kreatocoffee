@@ -1,136 +1,293 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" class="tanpa-js">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login Kasir - Kreato Coffee</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-
+    <title>Kreato Coffee · Pesan atau masuk</title>
+    <script>document.documentElement.classList.remove('tanpa-js');</script>
+    @include('partials.kreato.head')
     <style>
-        /* CSS yang diperbaiki untuk Centering Mutlak */
-        html, body {
-            margin: 0;
-            padding: 0;
-            width: 100%;
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background-color: #EFEBE4; 
-            font-family: 'Plus Jakarta Sans', sans-serif;
-            color: #333333;
-        }
+        body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--k-busa); }
 
-        body {
-            position: relative;
-            overflow: hidden; /* Tetap pertahankan sesuai permintaan Anda */
-        }
+        .atas { padding: 20px 24px; }
+        .atas .k-merek__sub { letter-spacing: .02em; }
 
-        /* Elemen Estetik Lingkungan Dekoratif */
-        body::before, body::after {
-            content: "";
-            position: absolute;
-            border-radius: 50%;
-            background: linear-gradient(135deg, rgba(161, 43, 37, 0.04), rgba(232, 226, 217, 0));
-            z-index: -1;
-        }
-        body::before { width: 400px; height: 400px; top: -100px; left: -100px; }
-        body::after { width: 500px; height: 500px; bottom: -150px; right: -150px; }
+        .isi { flex: 1; display: flex; justify-content: center; padding: 4px 20px 32px; }
+        .kolom { width: 100%; max-width: 440px; }
 
-        .login-container {
-            width: 100%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
+        /* ---------- Kepala: logo bintang Kreato "berdiri" di atas pil, seperti maskot di referensi ---------- */
+        .kepala { text-align: center; }
+        .ilustrasi { display: flex; flex-direction: column; align-items: center; }
+        .ilustrasi > svg { width: 104px; height: 104px; margin-bottom: -10px; position: relative; z-index: 0; }
+        .pil-aman {
+            position: relative; z-index: 1;
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 6px 14px; border-radius: 99px; background: #fff;
+            border: 1px solid var(--k-garis); box-shadow: var(--k-bayangan);
+            font-size: 13px; font-weight: 800; color: var(--k-matcha-teks);
         }
+        .pil-aman svg { width: 16px; height: 16px; }
+        .kepala h1 { margin-top: 18px; font-size: clamp(32px, 7vw, 40px); font-weight: 900; letter-spacing: -.025em; line-height: 1.1; }
+        .kepala p { margin: 10px auto 0; max-width: 34ch; color: var(--k-abu); font-size: 16px; line-height: 1.55; }
 
-        .login-card {
-            background: #FDFBF7; 
-            border: 1px solid rgba(161, 43, 37, 0.08);
-            border-radius: 24px;
-            box-shadow: 0 20px 40px rgba(74, 69, 63, 0.08), 0 1px 3px rgba(0, 0, 0, 0.02);
-            padding: 40px;
-            width: 100%;
-            max-width: 440px;
-            backdrop-filter: blur(10px);
+        /* ---------- Pilihan peran ---------- */
+        .tab-peran {
+            margin: 28px 0 24px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+            padding: 5px; background: #fff; border: 1px solid var(--k-garis); border-radius: 18px;
+            box-shadow: var(--k-bayangan);
         }
+        .tab-peran button {
+            min-height: 44px; border: 0; border-radius: 13px; background: transparent;
+            font: inherit; font-size: 15px; font-weight: 800; color: var(--k-kopi); cursor: pointer;
+            transition: background var(--k-cepat) var(--k-ease), color var(--k-cepat) var(--k-ease);
+        }
+        .tab-peran button:hover { background: var(--k-krem); color: var(--k-espresso); }
+        .tab-peran button[aria-selected="true"] { background: var(--k-espresso); color: #fff; }
+        .tab-peran button:focus-visible { outline: 3px solid var(--k-karamel); outline-offset: 2px; }
 
-        .brand-section { text-align: center; margin-bottom: 25px; }
+        /* ---------- Panel pelanggan ---------- */
+        .langkah-pesan { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; counter-reset: langkah; }
+        .langkah-pesan li {
+            counter-increment: langkah;
+            background: #fff; border: 1px solid var(--k-garis); border-radius: var(--k-r);
+            padding: 14px 8px 12px; text-align: center; font-size: 14px; font-weight: 800; line-height: 1.3;
+        }
+        .langkah-pesan li svg { width: 26px; height: 26px; color: var(--k-ceri); display: block; margin: 0 auto 8px; }
+        .langkah-pesan li span { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 600; color: var(--k-abu); }
+        .catatan-qr { margin: 16px auto 0; font-size: 14.5px; line-height: 1.5; color: var(--k-abu); text-align: center; text-wrap: balance; }
+        .catatan-qr svg { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; color: var(--k-kopi); }
 
-        /* Kustomisasi Logo */
-        .kreato-star-logo {
-            position: relative;
-            display: block;
-            width: 0px; height: 0px;
-            margin: 35px auto 45px auto;
-            border-right: 100px solid transparent;
-            border-bottom: 70px solid #A12B25;
-            border-left: 100px solid transparent;
-            transform: rotate(35deg) scale(0.45);
+        /* ---------- Panel staf ---------- */
+        .label-baris { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+        .label-baris .k-label { margin-bottom: 8px; }
+        .peran-otomatis { font-size: 13px; font-weight: 800; color: var(--k-matcha-teks); white-space: nowrap; }
+        .field-ikon { position: relative; }
+        .field-ikon > svg { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; color: var(--k-abu); pointer-events: none; }
+        .field-ikon .k-input { padding-left: 48px; }
+        .sandi .k-input { padding-right: 56px; }
+        .sandi button {
+            position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+            width: 44px; height: 44px; border: 0; background: none; border-radius: 10px;
+            color: var(--k-abu); display: grid; place-items: center; cursor: pointer;
         }
-        .kreato-star-logo:before {
-            border-bottom: 80px solid #A12B25; border-left: 30px solid transparent; border-right: 30px solid transparent;
-            position: absolute; height: 0px; width: 0px; top: -45px; left: -65px; display: block; content: ''; transform: rotate(-35deg);
-        }
-        .kreato-star-logo:after {
-            position: absolute; display: block; color: #A12B25; top: 3px; left: -105px; width: 0px; height: 0px; border-right: 100px solid transparent; border-bottom: 70px solid #A12B25; border-left: 100px solid transparent; transform: rotate(-70deg); content: '';
-        }
-        .star-face { position: absolute; z-index: 10; top: 35px; left: -25px; width: 50px; height: 30px; transform: rotate(-35deg); }
-        .star-eye { position: absolute; width: 8px; height: 8px; background-color: #FDFBF7; border-radius: 50%; top: 0; }
-        .star-eye.left { left: 8px; }
-        .star-eye.right { right: 8px; }
-        .star-smile { position: absolute; width: 20px; height: 10px; border-bottom: 3px solid #FDFBF7; border-radius: 0 0 15px 15px; bottom: 2px; left: 50%; transform: translateX(-50%); }
+        .sandi button:hover { background: var(--k-krem); color: var(--k-espresso); }
+        .sandi button svg { width: 20px; height: 20px; }
+        .ingat { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--k-kopi); margin: 0 0 18px; min-height: 44px; cursor: pointer; }
+        .ingat input { width: 20px; height: 20px; accent-color: var(--k-ceri); }
+        .panel .k-alert { margin-bottom: 18px; }
+        .catatan-staf { margin-top: 18px; text-align: center; font-size: 13.5px; color: var(--k-abu); line-height: 1.5; }
 
-        .brand-title { font-size: 24px; font-weight: 700; color: #2D2722; margin-bottom: 4px; letter-spacing: -0.5px; }
-        .brand-subtitle { font-size: 11px; color: #8C857B; font-weight: 600; text-transform: uppercase; letter-spacing: 1.5px; }
-        .form-group-custom { margin-bottom: 20px; }
-        .form-label { font-size: 13px; font-weight: 600; color: #5C544C; margin-bottom: 8px; display: block; }
-        .form-control { background-color: #F5F1E9; border: 1px solid #E2DCD2; border-radius: 14px; padding: 14px 18px; font-size: 14px; color: #2D2722; transition: all 0.25s ease; }
-        .form-control:focus { background-color: #FDFBF7; border-color: #A12B25; box-shadow: 0 0 0 4px rgba(161, 43, 37, 0.12); }
-        .btn-kreato { background-color: #A12B25; color: #ffffff; border: none; border-radius: 14px; padding: 14px; font-size: 15px; font-weight: 600; transition: all 0.2s ease; margin-top: 15px; box-shadow: 0 4px 12px rgba(161, 43, 37, 0.2); }
-        .btn-kreato:hover { background-color: #82201B; transform: translateY(-2px); box-shadow: 0 6px 15px rgba(161, 43, 37, 0.3); }
-        .alert-kreato { background-color: #FDF3F2; border: 1px solid #FAD7D5; color: #A12B25; border-radius: 14px; font-size: 13px; font-weight: 500; padding: 14px; }
+        .k-btn svg { width: 20px; height: 20px; }
+
+        .kaki { padding: 0 20px 24px; text-align: center; font-size: 13px; color: var(--k-abu); }
+
+        /* Tanpa JavaScript: tampilkan semua panel agar staf tetap bisa masuk */
+        html.tanpa-js .tab-peran { display: none; }
+        html.tanpa-js .panel[hidden] { display: block !important; margin-bottom: 32px; }
+
+        @media (min-width: 640px) {
+            .atas { padding: 28px 40px; }
+            .isi { padding-top: 8px; }
+            .ilustrasi > svg { width: 120px; height: 120px; }
+        }
+        @media (max-width: 359px) {
+            .tab-peran button { font-size: 14px; }
+            .langkah-pesan { grid-template-columns: 1fr; }
+        }
     </style>
 </head>
 <body>
 
-    <div class="login-container">
-        <div class="login-card">
-            <div class="brand-section">
-                <div class="kreato-star-logo">
-                    <div class="star-face">
-                        <div class="star-eye left"></div>
-                        <div class="star-eye right"></div>
-                        <div class="star-smile"></div>
-                    </div>
+    <header class="atas">
+        @include('partials.kreato.merek', ['sub' => 'Coffee & Eatery'])
+    </header>
+
+    <main class="isi">
+        <div class="kolom">
+            <div class="kepala">
+                <div class="ilustrasi" aria-hidden="true">
+                    <x-k-logo />
+                    <span class="pil-aman"><x-k-ikon nama="perisai" />Akses aman</span>
                 </div>
-                <h1 class="brand-title">Kreato Coffee</h1>
-                <p class="brand-subtitle">Point of Sales System</p>
+                <h1>Selamat datang</h1>
+                <p>Pesan menu tanpa login, atau masuk sebagai staf untuk mengelola kasir dan laporan.</p>
             </div>
 
-            @if($errors->any())
-                <div class="alert alert-kreato mb-4">{{ $errors->first() }}</div>
-            @endif
+            @php
+                // Ada galat login / isian lama → langsung buka panel staf
+                $bukaStaf = $errors->any() || old('identitas');
+            @endphp
 
-            <form action="{{ route('kasir.login-proses') }}" method="POST">
-                @csrf
-                <div class="form-group-custom">
-                    <label for="email" class="form-label">Email</label>
-                    <input type="email" name="email" id="email" class="form-control" placeholder="nama@kreatocoffee.com" required value="{{ old('email') }}" autocomplete="off">
-                </div>
-                <div class="form-group-custom">
-                    <label for="password" class="form-label">Password</label>
-                    <input type="password" name="password" id="password" class="form-control" placeholder="••••••••" required>
-                </div>
-                <button type="submit" class="btn btn-kreato w-100">Login</button>
-            </form>
+            <div class="tab-peran" role="tablist" aria-label="Masuk sebagai">
+                <button type="button" role="tab" id="tab-pelanggan" data-peran="pelanggan" aria-controls="panel-pelanggan"
+                        aria-selected="{{ $bukaStaf ? 'false' : 'true' }}" tabindex="{{ $bukaStaf ? '-1' : '0' }}">Pelanggan</button>
+                <button type="button" role="tab" id="tab-kasir" data-peran="kasir" aria-controls="panel-staf"
+                        aria-selected="{{ $bukaStaf ? 'true' : 'false' }}" tabindex="{{ $bukaStaf ? '0' : '-1' }}">Kasir</button>
+                <button type="button" role="tab" id="tab-admin" data-peran="admin" aria-controls="panel-staf"
+                        aria-selected="false" tabindex="-1">Admin</button>
+            </div>
+
+            {{-- ===== Pelanggan: tanpa login, langsung pesan ===== --}}
+            <section class="panel" id="panel-pelanggan" role="tabpanel" aria-labelledby="tab-pelanggan" @if ($bukaStaf) hidden @endif>
+                <ol class="langkah-pesan">
+                    <li><x-k-ikon nama="meja" />Pilih meja<span>nomor di meja</span></li>
+                    <li><x-k-ikon nama="cangkir" />Pilih menu<span>kopi & camilan</span></li>
+                    <li><x-k-ikon nama="uang" />Bayar<span>online / di kasir</span></li>
+                </ol>
+                <a class="k-btn k-btn--utama k-btn--penuh" href="{{ route('order.index') }}" id="tombol-pesan">
+                    Pesan sekarang <x-k-ikon nama="lanjut" />
+                </a>
+                <p class="catatan-qr"><x-k-ikon nama="qr" />Sedang di kafe? Scan QR di meja, tidak perlu login.</p>
+            </section>
+
+            {{-- ===== Staf (kasir & admin): satu form, peran ditentukan dari akun ===== --}}
+            <section class="panel" id="panel-staf" role="tabpanel" aria-labelledby="tab-kasir" @unless ($bukaStaf) hidden @endunless>
+                <form action="{{ route('login.proses') }}" method="POST" id="form-masuk" novalidate>
+                    @csrf
+
+                    @if ($errors->any())
+                        <div class="k-alert k-alert--galat" role="alert">
+                            <x-k-ikon nama="peringatan" />
+                            <p>{{ $errors->first() }}</p>
+                        </div>
+                    @endif
+
+                    <div class="k-field">
+                        <label class="k-label" for="identitas">ID staf / email</label>
+                        <div class="field-ikon">
+                            <x-k-ikon nama="surat" />
+                            <input class="k-input" type="text" name="identitas" id="identitas" value="{{ old('identitas') }}"
+                                   placeholder="Contoh: KSR001" autocomplete="username"
+                                   autocapitalize="none" spellcheck="false" required
+                                   @error('identitas') aria-invalid="true" @enderror>
+                        </div>
+                        <p class="k-galat" id="galat-identitas" hidden><x-k-ikon nama="peringatan" /><span>Isi ID staf atau email.</span></p>
+                    </div>
+
+                    <div class="k-field">
+                        <div class="label-baris">
+                            <label class="k-label" for="password">Password</label>
+                            <span class="peran-otomatis" title="Halaman tujuan (kasir atau admin) ditentukan dari akunmu">Peran otomatis</span>
+                        </div>
+                        <div class="field-ikon sandi">
+                            <x-k-ikon nama="gembok" />
+                            <input class="k-input" type="password" name="password" id="password" autocomplete="current-password" required
+                                   @error('password') aria-invalid="true" @enderror>
+                            <button type="button" id="lihat-sandi" aria-controls="password" aria-label="Tampilkan password" aria-pressed="false">
+                                <span class="ikon-buka"><x-k-ikon nama="mata" /></span>
+                                <span class="ikon-tutup" hidden><x-k-ikon nama="mata-tutup" /></span>
+                            </button>
+                        </div>
+                        <p class="k-galat" id="galat-password" hidden><x-k-ikon nama="peringatan" /><span>Isi password.</span></p>
+                    </div>
+
+                    <label class="ingat">
+                        <input type="checkbox" name="remember" value="1"> Tetap masuk di perangkat ini
+                    </label>
+
+                    <button type="submit" class="k-btn k-btn--utama k-btn--penuh" id="tombol-masuk">
+                        <span class="teks">Masuk sekarang</span> <x-k-ikon nama="lanjut" />
+                    </button>
+
+                    <p class="catatan-staf">Akun dan peran ditentukan dari data yang dibuat admin.</p>
+                </form>
+            </section>
         </div>
-    </div>
+    </main>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <footer class="kaki">© {{ date('Y') }} Kreato Coffee</footer>
+
+    <script>
+        (function () {
+            const KUNCI = 'kreatoTabMasuk';
+            const tabs = Array.from(document.querySelectorAll('.tab-peran [role="tab"]'));
+            const panelPelanggan = document.getElementById('panel-pelanggan');
+            const panelStaf = document.getElementById('panel-staf');
+            const identitas = document.getElementById('identitas');
+            const contoh = { kasir: 'Contoh: KSR001', admin: 'Contoh: ADM001' };
+            const bukaStaf = @json((bool) $bukaStaf);
+
+            function pilih(peran, fokus) {
+                tabs.forEach((t) => {
+                    const aktif = t.dataset.peran === peran;
+                    t.setAttribute('aria-selected', String(aktif));
+                    t.tabIndex = aktif ? 0 : -1;
+                    if (aktif && fokus) t.focus();
+                });
+                const staf = peran !== 'pelanggan';
+                panelPelanggan.hidden = staf;
+                panelStaf.hidden = !staf;
+                if (staf) {
+                    panelStaf.setAttribute('aria-labelledby', 'tab-' + peran);
+                    identitas.placeholder = contoh[peran];
+                }
+                try { localStorage.setItem(KUNCI, peran); } catch (e) {}
+            }
+
+            tabs.forEach((t, i) => {
+                t.addEventListener('click', () => {
+                    pilih(t.dataset.peran);
+                    if (t.dataset.peran !== 'pelanggan' && !identitas.value) identitas.focus();
+                });
+                // Panah kiri/kanan berpindah tab (pola tablist standar)
+                t.addEventListener('keydown', (e) => {
+                    const arah = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+                    if (!arah) return;
+                    e.preventDefault();
+                    pilih(tabs[(i + arah + tabs.length) % tabs.length].dataset.peran, true);
+                });
+            });
+
+            // Perangkat kasir/admin langsung membuka tab terakhir yang dipakai.
+            // Pelanggan yang baru pertama kali membuka halaman ini melihat tab Pelanggan.
+            let terakhir = null;
+            try { terakhir = localStorage.getItem(KUNCI); } catch (e) {}
+            if (bukaStaf) {
+                pilih(terakhir === 'admin' ? 'admin' : 'kasir');
+            } else if (terakhir === 'kasir' || terakhir === 'admin') {
+                pilih(terakhir);
+            }
+
+            // ----- Lihat / sembunyikan password -----
+            const tombolLihat = document.getElementById('lihat-sandi');
+            const sandi = document.getElementById('password');
+            tombolLihat.addEventListener('click', () => {
+                const tampil = sandi.type === 'password';
+                sandi.type = tampil ? 'text' : 'password';
+                tombolLihat.setAttribute('aria-pressed', String(tampil));
+                tombolLihat.setAttribute('aria-label', tampil ? 'Sembunyikan password' : 'Tampilkan password');
+                tombolLihat.querySelector('.ikon-buka').hidden = tampil;
+                tombolLihat.querySelector('.ikon-tutup').hidden = !tampil;
+            });
+
+            // ----- Cek kolom kosong di dekat kolomnya, lalu loading di tombol -----
+            const tombolMasuk = document.getElementById('tombol-masuk');
+            document.getElementById('form-masuk').addEventListener('submit', (e) => {
+                let kosong = false;
+                [['identitas', 'galat-identitas'], ['password', 'galat-password']].forEach(([id, galat]) => {
+                    const el = document.getElementById(id);
+                    const salah = !el.value.trim();
+                    document.getElementById(galat).hidden = !salah;
+                    el.setAttribute('aria-invalid', salah ? 'true' : 'false');
+                    if (salah && !kosong) { el.focus(); kosong = true; }
+                });
+                if (kosong) { e.preventDefault(); return; }
+                tombolMasuk.classList.add('is-loading');
+                tombolMasuk.querySelector('.teks').textContent = 'Memeriksa akun...';
+            });
+
+            // Tombol "Pesan sekarang" juga diberi tanda loading
+            document.getElementById('tombol-pesan').addEventListener('click', function () {
+                this.classList.add('is-loading');
+            });
+
+            window.addEventListener('pageshow', (e) => {
+                if (!e.persisted) return;
+                tombolMasuk.classList.remove('is-loading');
+                tombolMasuk.querySelector('.teks').textContent = 'Masuk sekarang';
+                document.getElementById('tombol-pesan').classList.remove('is-loading');
+            });
+        })();
+    </script>
 </body>
 </html>

@@ -2,25 +2,71 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
+/**
+ * Satu pintu login untuk semua staf (/login).
+ *
+ * Staf masuk memakai EMAIL atau ID LOGIN (mis. ADM001 / KSR001) + password.
+ * Setelah berhasil, tujuan ditentukan oleh peran akun:
+ *   - admin → /admin  (panel pemilik / staf IT)
+ *   - kasir → /kasir  (layar kasir)
+ * Pelanggan tidak login: mereka scan QR di meja yang membuka /order.
+ */
 class AuthController extends Controller
 {
-    public function login(Request $request)
+    public function form(Request $request)
     {
-        $credentials = $request->validate([
-            'email' => 'required|email',
-            'password' => 'required',
-        ]);
-
-        if (Auth::attempt($credentials)) {
-            $request->session()->regenerate();
-            return redirect('/kasir'); // Diredirect ke /kasir, logika KasirController menangani sisanya
+        if ($user = $request->user()) {
+            return $user->bisaPakaiKasir()
+                ? redirect()->to($user->halamanAwal())
+                : $this->keluarkan($request, 'Akun ini belum punya peran. Hubungi admin.');
         }
 
-        return back()->withErrors(['email' => 'Email atau password salah.']);
+        return view('login');
+    }
+
+    public function login(Request $request)
+    {
+        $data = $request->validate([
+            'identitas' => ['required', 'string', 'max:255'],
+            'password'  => ['required', 'string'],
+        ], [
+            'identitas.required' => 'Isi email atau ID staf.',
+            'password.required'  => 'Password wajib diisi.',
+        ]);
+
+        $identitas = trim($data['identitas']);
+
+        // Ada "@" → email, selain itu → ID login (tidak peka huruf besar/kecil)
+        $kolom = Str::contains($identitas, '@') ? 'email' : 'id_login';
+        $nilai = $kolom === 'id_login' ? strtoupper($identitas) : $identitas;
+
+        if (! Auth::attempt([$kolom => $nilai, 'password' => $data['password']], $request->boolean('remember'))) {
+            return back()
+                ->withErrors(['identitas' => 'Email/ID atau password salah.'])
+                ->onlyInput('identitas');
+        }
+
+        /** @var User $user */
+        $user = Auth::user();
+
+        if (! $user->bisaPakaiKasir()) {
+            return $this->keluarkan($request, 'Akun ini belum punya peran. Hubungi admin.');
+        }
+
+        $request->session()->regenerate();
+
+        // Kasir tidak boleh "dilempar" ke halaman admin yang sempat ia buka sebelum login
+        $tujuan = $request->session()->pull('url.intended');
+        if ($tujuan && ! $user->isAdmin() && Str::startsWith(parse_url($tujuan, PHP_URL_PATH) ?? '', '/admin')) {
+            $tujuan = null;
+        }
+
+        return redirect()->to($tujuan ?: $user->halamanAwal());
     }
 
     public function logout(Request $request)
@@ -28,75 +74,16 @@ class AuthController extends Controller
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
-        return redirect('/kasir');
+
+        return redirect()->route('login');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | FUNGSI TAMBAHAN: PROSES QRIS DINAMIS VIA MIDTRANS SANDBOX (KODE ASLI ANDA)
-    |--------------------------------------------------------------------------
-    */
-    public function prosesQris(Request $request)
+    private function keluarkan(Request $request, string $pesan)
     {
-        $request->validate([
-            'total_harga' => 'required|numeric|min:1000',
-        ]);
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
 
-        $nominal = $request->total_harga;
-        $orderId = 'KREATO-' . time(); 
-        $serverKey = env('MIDTRANS_SERVER_KEY');
-
-        try {
-            $response = Http::withHeaders([
-                'Accept' => 'application/json',
-                'Content-Type' => 'application/json',
-                'Authorization' => 'Basic ' . base64_encode($serverKey . ':')
-            ])->post('https://api.sandbox.midtrans.com/v2/charge', [
-                'payment_type' => 'qris',
-                'transaction_details' => [
-                    'order_id' => $orderId,
-                    'gross_amount' => (int) $nominal, 
-                ],
-                'qris' => [
-                    'acquirer' => 'gopay'
-                ]
-            ]);
-
-            if ($response->successful()) {
-                $result = $response->json();
-                
-                $qrString = null;
-                if (isset($result['actions'])) {
-                    foreach ($result['actions'] as $action) {
-                        if ($action['name'] === 'generate-qr-code') {
-                            $qrString = $action['url'];
-                            break;
-                        }
-                    }
-                }
-
-                if (!$qrString) {
-                    $qrString = $result['qr_string'] ?? '00020101021226640014ID1234567890123';
-                }
-
-                return response()->json([
-                    'status' => 'success',
-                    'order_id' => $orderId,
-                    'qr_string' => $qrString,
-                ]);
-            }
-
-            $errorResponse = $response->json();
-            return response()->json([
-                'status' => 'error',
-                'message' => $errorResponse['status_message'] ?? 'Gagal memproses pembayaran ke Midtrans.'
-            ], $response->status());
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Terjadi kesalahan jaringan: ' . $e->getMessage()
-            ], 500);
-        }
+        return redirect()->route('login')->withErrors(['identitas' => $pesan]);
     }
 }

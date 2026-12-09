@@ -20,12 +20,21 @@ class Supplier extends Model
     ];
 
     protected $casts = [
-        'jumlah' => 'integer',
+        'jumlah'       => 'integer',
         'harga_satuan' => 'decimal:2',
+        'total'        => 'decimal:2',
     ];
 
+    protected static function booted(): void
+    {
+        // Total selalu dihitung ulang di server
+        static::saving(function (Supplier $supplier) {
+            $supplier->total = (float) $supplier->jumlah * (float) $supplier->harga_satuan;
+        });
+    }
+
     /**
-     * Relasi: Supplier ini menyuplai 1 bahan baku tertentu (per baris).
+     * Supplier ini menyuplai 1 bahan baku tertentu (per baris).
      */
     public function bahanBaku()
     {
