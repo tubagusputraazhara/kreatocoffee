@@ -2,404 +2,177 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-    <title>Checkout — Kreato Coffee</title>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Cek pesanan · Kreato Coffee</title>
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @include('partials.kreato.head')
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-
-        body {
-            font-family: 'Poppins', sans-serif;
-            background: #EDE7E3;
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
+        main.kolom-cek { padding-top: 8px; padding-bottom: calc(270px + env(safe-area-inset-bottom)); }
+        .tata-cek, .tata-cek__kiri, .tata-cek__kanan { display: grid; gap: 14px; align-content: start; }
+        .item { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--k-garis); }
+        .item:last-child { border-bottom: 0; }
+        .item__foto { position: relative; flex-shrink: 0; }
+        .item__foto img { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: var(--k-krem); }
+        .item__qty {
+            position: absolute; right: -6px; bottom: -6px;
+            min-width: 28px; height: 24px; padding: 0 6px; border-radius: 99px; background: var(--k-ceri); color: #fff;
+            border: 2px solid var(--k-putih);
+            display: grid; place-items: center; font-weight: 800; font-size: 12.5px; font-variant-numeric: tabular-nums;
         }
+        .item__nama { font-weight: 800; font-size: 15.5px; line-height: 1.3; }
+        .item__harga { font-size: 14px; color: var(--k-abu); font-variant-numeric: tabular-nums; }
+        .item__sub { margin-left: auto; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .kepala-kartu { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+        .kepala-kartu .k-judul-bagian { margin-bottom: 0; }
+        .kepala-kartu a { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 15px; color: var(--k-ceri); text-decoration: none; min-height: 44px; padding: 0 4px; }
+        .kepala-kartu a svg { width: 18px; height: 18px; }
+        .bayar-total { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+        .bayar-total span { color: var(--k-abu); font-weight: 700; font-size: 15px; }
+        .bayar-total strong { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .tombol-bayar { display: grid; gap: 8px; }
+        .ket-bayar { margin-top: 10px; font-size: 13.5px; color: var(--k-abu); text-align: center; }
+        @media (min-width: 640px) { .tombol-bayar.dua { grid-template-columns: 1fr 1fr; } }
 
-        .app-container {
-            width: 100%;
-            max-width: 430px;
-            min-height: 100vh;
-            background: #F5F0EC;
-            position: relative;
-            box-shadow: 0 0 30px rgba(0,0,0,0.08);
-        }
-
-        .topbar {
-            background: #C0392B;
-            padding: 16px;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            position: sticky;
-            top: 0;
-            z-index: 100;
-        }
-
-        .back-btn {
-            background: rgba(255,255,255,0.18);
-            border: none;
-            border-radius: 50%;
-            width: 36px;
-            height: 36px;
-            color: #fff;
-            font-size: 18px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-        }
-
-        .topbar-title {
-            font-size: 16px;
-            font-weight: 600;
-            color: #fff;
-        }
-
-        .topbar-sub {
-            font-size: 11px;
-            color: rgba(255,255,255,0.75);
-            margin-top: 2px;
-        }
-
-        .content-wrap {
-            padding: 16px 14px 140px;
-        }
-
-        /* Info Pemesan */
-        .info-card {
-            background: #fff;
-            border-radius: 16px;
-            padding: 14px 16px;
-            margin-bottom: 14px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
-        }
-
-        .info-card-title {
-            font-size: 12px;
-            font-weight: 600;
-            color: #5C4033;
-            letter-spacing: 0.8px;
-            text-transform: uppercase;
-            margin-bottom: 10px;
-        }
-
-        .info-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 6px 0;
-            border-bottom: 1px solid #F5EDE8;
-        }
-
-        .info-row:last-child { border-bottom: none; }
-
-        .info-label {
-            font-size: 12px;
-            color: #9E8E84;
-        }
-
-        .info-val {
-            font-size: 13px;
-            font-weight: 500;
-            color: #2C1A0E;
-        }
-
-        /* Order Items */
-        .section-title {
-            font-size: 12px;
-            font-weight: 600;
-            color: #5C4033;
-            letter-spacing: 0.8px;
-            text-transform: uppercase;
-            margin-bottom: 10px;
-        }
-
-        .order-card {
-            background: #fff;
-            border-radius: 16px;
-            padding: 14px 16px;
-            margin-bottom: 14px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
-        }
-
-        .order-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 10px 0;
-            border-bottom: 1px solid #F5EDE8;
-            gap: 8px;
-        }
-
-        .order-item:last-child { border-bottom: none; }
-
-        .order-item-name {
-            font-size: 13px;
-            font-weight: 500;
-            color: #2C1A0E;
-        }
-
-        .order-item-price {
-            font-size: 11px;
-            color: #9E8E84;
-            margin-top: 2px;
-        }
-
-        .order-item-qty {
-            background: #F5EDE8;
-            color: #C0392B;
-            font-size: 12px;
-            font-weight: 600;
-            padding: 4px 10px;
-            border-radius: 20px;
-            flex-shrink: 0;
-        }
-
-        .order-item-subtotal {
-            font-size: 13px;
-            font-weight: 600;
-            color: #C0392B;
-            min-width: 80px;
-            text-align: right;
-            flex-shrink: 0;
-        }
-
-        /* Ringkasan Total */
-        .summary-card {
-            background: #fff;
-            border-radius: 16px;
-            padding: 14px 16px;
-            margin-bottom: 14px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
-        }
-
-        .summary-row {
-            display: flex;
-            justify-content: space-between;
-            padding: 6px 0;
-            border-bottom: 1px solid #F5EDE8;
-        }
-
-        .summary-row:last-child {
-            border-bottom: none;
-            padding-top: 12px;
-            margin-top: 4px;
-        }
-
-        .summary-label {
-            font-size: 13px;
-            color: #9E8E84;
-        }
-
-        .summary-val {
-            font-size: 13px;
-            font-weight: 500;
-            color: #2C1A0E;
-        }
-
-        .summary-total-label {
-            font-size: 15px;
-            font-weight: 600;
-            color: #2C1A0E;
-        }
-
-        .summary-total-val {
-            font-size: 15px;
-            font-weight: 600;
-            color: #C0392B;
-        }
-
-        /* Catatan */
-        .catatan-card {
-            background: #fff;
-            border-radius: 16px;
-            padding: 14px 16px;
-            margin-bottom: 14px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
-        }
-
-        .catatan-card textarea {
-            width: 100%;
-            border: 1.5px solid #EDE0D8;
-            border-radius: 10px;
-            padding: 10px 12px;
-            font-size: 13px;
-            font-family: 'Poppins', sans-serif;
-            color: #2C1A0E;
-            background: #FDFAF8;
-            resize: none;
-            outline: none;
-        }
-
-        .catatan-card textarea:focus {
-            border-color: #C0392B;
-        }
-
-        /* Bottom bar */
-        .bottom-bar {
-            position: fixed;
-            bottom: 0;
-            width: 100%;
-            max-width: 430px;
-            background: #fff;
-            padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
-            box-shadow: 0 -6px 18px rgba(0,0,0,0.08);
-            border-radius: 18px 18px 0 0;
-        }
-
-        .total-row-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 12px;
-        }
-
-        .total-bar-label {
-            font-size: 13px;
-            color: #9E8E84;
-        }
-
-        .total-bar-val {
-            font-size: 18px;
-            font-weight: 600;
-            color: #C0392B;
-        }
-
-        .btn-pay {
-            width: 100%;
-            padding: 14px;
-            background: #C0392B;
-            color: #fff;
-            border: none;
-            border-radius: 14px;
-            font-size: 15px;
-            font-weight: 600;
-            font-family: 'Poppins', sans-serif;
-            cursor: pointer;
-            transition: background 0.2s;
-        }
-
-        .btn-pay:hover { background: #A93226; }
-        .btn-pay:active { transform: scale(0.98); }
-
-        @media (min-width: 768px) {
-            body { padding: 20px 0; }
-            .app-container { border-radius: 28px; min-height: 95vh; }
+        /* Desktop: daftar di kiri, ringkasan + tombol bayar menempel di kanan */
+        @media (min-width: 960px) {
+            .k-kolom.kolom-cek { max-width: 1040px; }
+            main.kolom-cek { padding-top: 20px; padding-bottom: 56px; }
+            .panel-bayar .bayar-total { display: none; } /* total sudah ada di Ringkasan */
+            .tata-cek { grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; }
+            .tata-cek__kanan { position: sticky; top: 92px; }
+            .k-bar-bawah.panel-bayar {
+                position: static; z-index: auto; padding: 18px;
+                background: var(--k-putih); -webkit-backdrop-filter: none; backdrop-filter: none;
+                border: 1px solid var(--k-garis); border-radius: var(--k-r-besar); box-shadow: var(--k-bayangan);
+            }
+            .panel-bayar .k-bar-bawah__isi { max-width: none; }
+            .tombol-bayar.dua { grid-template-columns: 1fr; }
         }
     </style>
 </head>
 <body>
-
-<div class="app-container">
-
-    {{-- Topbar --}}
-    <div class="topbar">
-        <button class="back-btn" onclick="history.back()">←</button>
-        <div>
-            <p class="topbar-title">Konfirmasi Pesanan</p>
-            <p class="topbar-sub">{{ session('no_meja') }} — {{ session('nama_pemesan') }}</p>
+<div class="k-hal">
+    <header class="k-atas is-gulir">
+        <div class="k-kolom kolom-cek k-atas__isi">
+            <a class="k-ikon-btn" href="{{ route('order.menu') }}" aria-label="Kembali ke menu"><x-k-ikon nama="kembali" /></a>
+            <div>
+                <p class="k-atas__judul">Cek pesanan</p>
+                <p class="k-atas__sub">{{ session('no_meja') }} · {{ session('nama_pemesan') }}</p>
+            </div>
         </div>
-    </div>
+    </header>
 
-    <div class="content-wrap">
+    <main class="k-kolom kolom-cek">
+        @if ($errors->any())
+            <div class="k-alert k-alert--galat" role="alert" style="margin-bottom:14px">
+                <x-k-ikon nama="peringatan" />
+                <div>@foreach ($errors->all() as $pesan)<p>{{ $pesan }}</p>@endforeach</div>
+            </div>
+        @endif
 
-        {{-- Info Pemesan --}}
-        <div class="info-card">
-            <p class="info-card-title">Info Pemesan</p>
-            <div class="info-row">
-                <span class="info-label">Nama</span>
-                <span class="info-val">{{ session('nama_pemesan') }}</span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">Meja</span>
-                <span class="info-val">{{ session('no_meja') }}</span>
-            </div>
-            @if(session('no_wa'))
-            <div class="info-row">
-                <span class="info-label">WhatsApp</span>
-                <span class="info-val">{{ session('no_wa') }}</span>
-            </div>
-            @endif
-            @if(session('email'))
-            <div class="info-row">
-                <span class="info-label">Email</span>
-                <span class="info-val">{{ session('email') }}</span>
-            </div>
-            @endif
-        </div>
+        <div class="tata-cek">
+            <div class="tata-cek__kiri">
+                <section class="k-kartu" aria-labelledby="judul-pesanan">
+                    <div class="kepala-kartu">
+                        <h2 class="k-judul-bagian" id="judul-pesanan">Pesananmu</h2>
+                        <a href="{{ route('order.menu') }}"><x-k-ikon nama="pensil" />Ubah</a>
+                    </div>
+                    @foreach ($cart as $item)
+                        <div class="item">
+                            <span class="item__foto">
+                                <img src="{{ $foto[$item['id_menu']] ?? asset('images/menu/kopi.jpg') }}" alt="" width="56" height="56" loading="lazy"
+                                     onerror="this.onerror=null;this.src={{ Js::from(asset('images/menu/kopi.jpg')) }}">
+                                <span class="item__qty" aria-label="{{ $item['qty'] }} porsi">{{ $item['qty'] }}×</span>
+                            </span>
+                            <div style="min-width:0">
+                                <p class="item__nama">{{ $item['nama_menu'] }}</p>
+                                <p class="item__harga">Rp {{ number_format($item['harga'], 0, ',', '.') }}</p>
+                            </div>
+                            <span class="item__sub">Rp {{ number_format($item['harga'] * $item['qty'], 0, ',', '.') }}</span>
+                        </div>
+                    @endforeach
+                </section>
 
-        {{-- Daftar Pesanan --}}
-        <p class="section-title">Pesanan Kamu</p>
-        <div class="order-card">
-            @foreach($cart as $item)
-            <div class="order-item">
-                <div style="flex:1">
-                    <p class="order-item-name">{{ $item['nama_menu'] }}</p>
-                    <p class="order-item-price">
-                        Rp {{ number_format($item['harga'], 0, ',', '.') }}
-                    </p>
+                <section class="k-kartu">
+                    <label class="k-judul-bagian" for="catatan" style="display:block">Catatan untuk barista <small>opsional</small></label>
+                    <textarea class="k-input" id="catatan" rows="3" maxlength="500"
+                        placeholder="Contoh: kurang manis, tanpa es">{{ old('catatan') }}</textarea>
+                </section>
+            </div>
+
+            <aside class="tata-cek__kanan" aria-label="Ringkasan dan pembayaran">
+                <section class="k-kartu" aria-labelledby="judul-ringkasan">
+                    <h2 class="k-judul-bagian" id="judul-ringkasan">Ringkasan</h2>
+                    <div class="k-baris"><span class="k-baris__label">Meja</span><span class="k-baris__nilai">{{ session('no_meja') }}</span></div>
+                    <div class="k-baris"><span class="k-baris__label">Nama</span><span class="k-baris__nilai">{{ session('nama_pemesan') }}</span></div>
+                    @if (session('no_wa'))
+                        <div class="k-baris"><span class="k-baris__label">WhatsApp</span><span class="k-baris__nilai">{{ session('no_wa') }}</span></div>
+                    @endif
+                    @if (session('email'))
+                        <div class="k-baris"><span class="k-baris__label">Email</span><span class="k-baris__nilai">{{ session('email') }}</span></div>
+                    @endif
+                    <div class="k-baris"><span class="k-baris__label">Subtotal</span><span class="k-baris__nilai">Rp {{ number_format($total, 0, ',', '.') }}</span></div>
+                    <div class="k-baris"><span class="k-baris__label">Biaya layanan</span><span class="k-baris__nilai">Rp 0</span></div>
+                    <div class="k-baris k-baris--total"><span class="k-baris__label">Total</span><span class="k-baris__nilai">Rp {{ number_format($total, 0, ',', '.') }}</span></div>
+                </section>
+
+                {{-- HP: menempel di bawah layar. Desktop: panel di kolom kanan --}}
+                <div class="k-bar-bawah panel-bayar">
+                    <div class="k-bar-bawah__isi">
+                        <div class="bayar-total">
+                            <span>Total bayar</span>
+                            <strong>Rp {{ number_format($total, 0, ',', '.') }}</strong>
+                        </div>
+                        {{-- Cara bayar yang muncul diatur admin di Pengaturan Toko --}}
+                        <form action="{{ route('order.payment') }}" method="POST" id="form-bayar">
+                            @csrf
+                            <input type="hidden" name="catatan" id="catatan-input">
+                            <input type="hidden" name="metode" id="metode-input" value="{{ $metodeBayar[0] }}">
+                            <div class="tombol-bayar {{ count($metodeBayar) > 1 ? 'dua' : '' }}">
+                                @foreach ($metodeBayar as $i => $metode)
+                                    <button type="submit" value="{{ $metode }}"
+                                        class="k-btn k-btn--penuh {{ $i === 0 ? 'k-btn--utama' : 'k-btn--kedua' }}">
+                                        @if ($metode === 'online')
+                                            <x-k-ikon nama="qr" /> Bayar online
+                                        @else
+                                            <x-k-ikon nama="uang" /> Bayar di kasir
+                                        @endif
+                                    </button>
+                                @endforeach
+                            </div>
+                            @if (in_array('kasir', $metodeBayar, true))
+                                <p class="ket-bayar">
+                                    @if (in_array('online', $metodeBayar, true))
+                                        Online: QRIS atau e-wallet. Di kasir: tunai atau cara lain yang tersedia.
+                                    @else
+                                        Bayar di kasir setelah memesan. Pesananmu langsung kami catat.
+                                    @endif
+                                </p>
+                            @endif
+                        </form>
+                    </div>
                 </div>
-                <span class="order-item-qty">x{{ $item['qty'] }}</span>
-                <span class="order-item-subtotal">
-                    Rp {{ number_format($item['harga'] * $item['qty'], 0, ',', '.') }}
-                </span>
-            </div>
-            @endforeach
+            </aside>
         </div>
-
-        {{-- Catatan --}}
-        <div class="catatan-card">
-            <p class="info-card-title">Catatan (opsional)</p>
-            <textarea
-                id="catatan"
-                rows="3"
-                placeholder="Contoh: Kurang manis, tanpa es, dll...">
-            </textarea>
-        </div>
-
-        {{-- Ringkasan Total --}}
-        <div class="summary-card">
-            <p class="info-card-title">Ringkasan</p>
-            <div class="summary-row">
-                <span class="summary-label">Subtotal</span>
-                <span class="summary-val">Rp {{ number_format($total, 0, ',', '.') }}</span>
-            </div>
-            <div class="summary-row">
-                <span class="summary-label">Biaya Layanan</span>
-                <span class="summary-val">Rp 0</span>
-            </div>
-            <div class="summary-row">
-                <span class="summary-total-label">Total</span>
-                <span class="summary-total-val">
-                    Rp {{ number_format($total, 0, ',', '.') }}
-                </span>
-            </div>
-        </div>
-
-    </div>
-
-    {{-- Bottom Bar --}}
-    <div class="bottom-bar">
-        <div class="total-row-bar">
-            <span class="total-bar-label">Total Pembayaran</span>
-            <span class="total-bar-val">
-                Rp {{ number_format($total, 0, ',', '.') }}
-            </span>
-        </div>
-        <form action="{{ route('order.payment') }}" method="POST">
-            @csrf
-            <input type="hidden" name="catatan" id="catatan-input">
-            <button type="submit" class="btn-pay"
-                onclick="document.getElementById('catatan-input').value = document.getElementById('catatan').value">
-                Bayar Sekarang →
-            </button>
-        </form>
-    </div>
-
+    </main>
 </div>
 
+<script>
+    // Salin catatan & cara bayar ke form, lalu cegah klik ganda (pesanan dobel)
+    document.getElementById('form-bayar').addEventListener('submit', function (e) {
+        document.getElementById('catatan-input').value = document.getElementById('catatan').value;
+        if (e.submitter && e.submitter.value) {
+            document.getElementById('metode-input').value = e.submitter.value;
+        }
+        this.querySelectorAll('button').forEach((b) => b.disabled = true);
+        if (e.submitter) {
+            e.submitter.classList.add('is-loading');
+            e.submitter.textContent = 'Memproses pesanan...';
+        }
+    });
+
+    // Kembali dengan tombol "back" browser: muat ulang supaya tombol aktif lagi
+    window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+</script>
 </body>
 </html>

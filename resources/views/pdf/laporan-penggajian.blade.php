@@ -7,11 +7,11 @@
         body { font-family: sans-serif; font-size: 12px; }
         h2 { text-align: center; margin-bottom: 4px; }
         table { width: 100%; border-collapse: collapse; margin-top: 16px; }
-        th, td { border: 1px solid #999; padding: 6px 8px; }
-        th { background-color: #f0f0f0; text-align: left; }
+        th, td { border: 1px solid #D9CBBE; padding: 6px 8px; }
+        th { background-color: #F3EBE2; text-align: left; }
         .text-right { text-align: right; }
         .text-center { text-align: center; }
-        tfoot td { font-weight: bold; background-color: #f7f7f7; }
+        tfoot td { font-weight: bold; background-color: #F3EBE2; }
     </style>
 </head>
 <body>

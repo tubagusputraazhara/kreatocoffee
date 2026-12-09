@@ -8,12 +8,15 @@ use Tests\TestCase;
 class ExampleTest extends TestCase
 {
     /**
-     * A basic test example.
+     * Halaman utama langsung membuka halaman masuk (pelanggan / kasir / admin).
      */
-    public function test_the_application_returns_a_successful_response(): void
+    public function test_halaman_utama_diarahkan_ke_halaman_masuk(): void
     {
-        $response = $this->get('/');
+        $this->get('/')->assertRedirect('/login');
+    }
 
-        $response->assertStatus(200);
+    public function test_halaman_masuk_bisa_dibuka(): void
+    {
+        $this->get('/login')->assertOk();
     }
 }

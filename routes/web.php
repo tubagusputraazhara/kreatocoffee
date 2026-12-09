@@ -1,28 +1,32 @@
 <?php
 
-use App\Http\Controllers\OrderingController;
-use App\Http\Controllers\KasirController;
-use App\Http\Controllers\PesananController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\JurnalExportController;
+use App\Http\Controllers\KasirController;
+use App\Http\Controllers\OrderingController;
 use App\Http\Controllers\PemesananExportController;
-use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\QrMejaController;
 use App\Http\Controllers\RekomendasiController;
+use Illuminate\Support\Facades\Route;
 
 // =========================================================================
 // ROUTE UTAMA
 // =========================================================================
-Route::get('/', function () {
-    return redirect('/kasir');
-});
+Route::redirect('/', '/login');
 
-// ROUTE AUTH
+// SATU PINTU LOGIN untuk semua staf (admin & kasir).
+// Email atau ID login menentukan akun, peran akun menentukan halaman tujuan.
+Route::get('/login', [AuthController::class, 'form'])->name('login');
+Route::post('/login', [AuthController::class, 'login'])
+    ->middleware('throttle:10,1')
+    ->name('login.proses');
+
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-// =========================
-// CUSTOMER QR ORDERING
-// =========================
-Route::prefix('order')->name('order.')->group(function () {
+// =========================================================================
+// CUSTOMER QR ORDERING (tanpa login)
+// =========================================================================
+Route::prefix('order')->name('order.')->middleware('throttle:60,1')->group(function () {
     Route::get('/', [OrderingController::class, 'index'])->name('index');
     Route::post('/store-info', [OrderingController::class, 'storeInfo'])->name('storeInfo');
     Route::get('/menu', [OrderingController::class, 'menu'])->name('menu');
@@ -32,56 +36,49 @@ Route::prefix('order')->name('order.')->group(function () {
     Route::get('/checkout', [OrderingController::class, 'checkout'])->name('checkout');
     Route::post('/payment', [OrderingController::class, 'payment'])->name('payment');
     Route::get('/success', [OrderingController::class, 'success'])->name('success');
+    // Struk PDF: hanya bisa dibuka lewat tautan bertanda tangan dari halaman pesanan berhasil
+    Route::get('/struk/{kode}', [OrderingController::class, 'struk'])->middleware('signed')->name('struk');
     Route::post('/update-status', [OrderingController::class, 'updateStatus'])->name('updateStatus');
 });
+
+Route::get('/rekomendasi-menu', [RekomendasiController::class, 'getRekomendasi'])
+    ->middleware('throttle:60,1')
+    ->name('rekomendasi.menu');
 
 // =========================================================================
 // KASIR POS
 // =========================================================================
-Route::prefix('kasir')->name('kasir.')->group(function () {
-
+// Semua halaman & aksi kasir wajib login sebagai kasir (karyawan) atau admin
+Route::prefix('kasir')->name('kasir.')->middleware(['auth', 'peran:admin,kasir'])->group(function () {
     Route::get('/', [KasirController::class, 'index'])->name('index');
-    Route::post('/login-proses', [AuthController::class, 'login'])->name('login-proses');
 
-    Route::post('/simpan-pesanan', [PesananController::class, 'simpan'])->name('simpan');
-    Route::get('/detail/{id}', [PesananController::class, 'showDetail'])->name('detail');
-
-    Route::post('/add-to-cart', [KasirController::class, 'addToCart'])->name('addToCart');
-    Route::post('/remove-from-cart', [KasirController::class, 'removeFromCart'])->name('removeFromCart');
     Route::post('/checkout', [KasirController::class, 'checkout'])->name('checkout');
     Route::post('/payment', [KasirController::class, 'paymentSuccess'])->name('payment');
     Route::post('/payment-success', [KasirController::class, 'paymentSuccess'])->name('paymentSuccess');
-
-    // ✅ Tambahan dari teman: polling status pembayaran QRIS (Core API)
     Route::get('/check-status/{orderId}', [KasirController::class, 'checkStatus'])->name('checkStatus');
+    Route::post('/cancel/{orderId}', [KasirController::class, 'cancel'])->name('cancel');
 
-    Route::post('/proses-qris', [AuthController::class, 'prosesQris'])->name('prosesQris');
+    // Antrean pesanan aktif (termasuk pesanan pelanggan dari meja)
+    Route::get('/pesanan', [KasirController::class, 'pesananAktif'])->name('pesanan');
+    Route::post('/pesanan/{pemesanan}/lanjut', [KasirController::class, 'lanjutkanPesanan'])->name('pesanan.lanjut');
+    Route::post('/pesanan/{pemesanan}/tunai', [KasirController::class, 'terimaTunai'])->name('pesanan.tunai');
+    Route::post('/pesanan/{pemesanan}/batal', [KasirController::class, 'batalkanPesanan'])->name('pesanan.batal');
 });
 
-// =========================
-// MIDTRANS CALLBACK
-// =========================
+// =========================================================================
+// MIDTRANS CALLBACK (dikecualikan dari CSRF di VerifyCsrfToken)
+// =========================================================================
 Route::post('/midtrans/callback', [KasirController::class, 'midtransCallback'])
     ->name('midtrans.callback');
 
-// =========================
-// REKOMENDASI MENU (Apriori)
-// =========================
-Route::get('/rekomendasi-menu', [RekomendasiController::class, 'getRekomendasi'])
-    ->name('rekomendasi.menu');
+// =========================================================================
+// EXPORT PDF (khusus admin)
+// =========================================================================
+Route::middleware(['auth', 'peran:admin'])->group(function () {
+    // QR tunggal untuk semua meja (dicetak admin)
+    Route::get('/qr-meja/cetak', [QrMejaController::class, 'cetak'])->name('qr-meja.cetak');
+    Route::get('/qr-meja/unduh', [QrMejaController::class, 'unduh'])->name('qr-meja.unduh');
 
-// =========================
-// EXPORT PDF
-// =========================
-Route::get('/jurnal/export/pdf', [JurnalExportController::class, 'exportPdf'])
-    ->name('jurnal.export.pdf')
-    ->middleware('auth');
-
-Route::get('/pemesanan/export/pdf', [PemesananExportController::class, 'exportPdf'])
-    ->name('pemesanan.export.pdf')
-    ->middleware('auth');
-
-// =========================
-// SUPPLIER
-// =========================
-Route::resource('suppliers', SupplierController::class);
+    Route::get('/jurnal/export/pdf', [JurnalExportController::class, 'exportPdf'])->name('jurnal.export.pdf');
+    Route::get('/pemesanan/export/pdf', [PemesananExportController::class, 'exportPdf'])->name('pemesanan.export.pdf');
+});

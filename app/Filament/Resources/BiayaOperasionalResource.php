@@ -51,12 +51,15 @@ class BiayaOperasionalResource extends Resource
                         Forms\Components\TextInput::make('jumlah_biaya')
                             ->label('Nominal')
                             ->numeric()
+                            ->minValue(0)
                             ->prefix('Rp')
                             ->required(),
 
                         Forms\Components\FileUpload::make('bukti_bayar')
                             ->label('Foto Bukti / Struk')
                             ->image()
+                            ->disk('public')
+                            ->maxSize(4096)
                             ->directory('biaya-operasional'),
 
                         Forms\Components\Textarea::make('keterangan')
@@ -100,12 +103,12 @@ class BiayaOperasionalResource extends Resource
 
                 Tables\Columns\TextColumn::make('jumlah_biaya')
                     ->label('Total Nominal')
-                    ->money('IDR')
+                    ->rupiah()
                     ->sortable()
                     ->weight('bold')
                     ->color('danger'),
 
-                Tables\Columns\ImageColumn::make('bukti_bayar')
+                Tables\Columns\ImageColumn::make('bukti_bayar')->disk('public')
                     ->label('Bukti')
                     ->square(),
             ])
@@ -129,45 +132,50 @@ class BiayaOperasionalResource extends Resource
             ])
 
             ->headerActions([
-                ExportAction::make()
-                    ->exporter(BiayaOperasionalExporter::class)
-                    ->label('Export Excel')
-                    ->color('success'),
+                // Semua unduhan dikumpulkan di satu tombol supaya kepala tabel tidak ramai
+                Tables\Actions\ActionGroup::make([
+                    ExportAction::make()
+                        ->icon('heroicon-o-table-cells')
+                        ->exporter(BiayaOperasionalExporter::class)
+                        ->label('Excel / CSV'),
 
-                Action::make('previewPdf')
-                    ->label('Lihat PDF')
-                    ->icon('heroicon-o-eye')
-                    ->color('info')
-                    ->modalHeading('Preview Daftar Biaya Operasional')
-                    ->modalWidth('7xl')
-                    ->modalSubmitAction(false)
-                    ->modalCancelActionLabel('Tutup')
-                    ->modalContent(function () {
-                        $biayaOperasionals = BiayaOperasional::with('karyawan')->get();
-                        $pdf = Pdf::loadView('pdf.BiayaOperasional', [
-                            'biayaOperasionals' => $biayaOperasionals
-                        ])->setPaper('a4', 'portrait');
+                    Action::make('previewPdf')
+                        ->label('Lihat PDF')
+                        ->icon('heroicon-o-eye')
+                        ->modalHeading('Preview Daftar Biaya Operasional')
+                        ->modalWidth('7xl')
+                        ->modalSubmitAction(false)
+                        ->modalCancelActionLabel('Tutup')
+                        ->modalContent(function () {
+                            $biayaOperasionals = BiayaOperasional::with('karyawan')->get();
+                            $pdf = Pdf::loadView('pdf.biaya-operasional', [
+                                'biayaOperasionals' => $biayaOperasionals
+                            ])->setPaper('a4', 'portrait');
 
-                        $base64 = base64_encode($pdf->output());
+                            $base64 = base64_encode($pdf->output());
 
-                        return view('filament.modals.pdf-preview', ['base64' => $base64]);
-                    }),
+                            return view('filament.modals.pdf-preview', ['base64' => $base64]);
+                        }),
 
-                Action::make('downloadPdf')
-                    ->label('Unduh PDF')
-                    ->icon('heroicon-o-document-arrow-down')
-                    ->color('danger')
-                    ->action(function () {
-                        $biayaOperasionals = BiayaOperasional::with('karyawan')->get();
-                        $pdf = Pdf::loadView('pdf.BiayaOperasional', [
-                            'biayaOperasionals' => $biayaOperasionals
-                        ])->setPaper('a4', 'portrait');
+                    Action::make('downloadPdf')
+                        ->label('Unduh PDF')
+                        ->icon('heroicon-o-document-arrow-down')
+                        ->action(function () {
+                            $biayaOperasionals = BiayaOperasional::with('karyawan')->get();
+                            $pdf = Pdf::loadView('pdf.biaya-operasional', [
+                                'biayaOperasionals' => $biayaOperasionals
+                            ])->setPaper('a4', 'portrait');
 
-                        return response()->streamDownload(
-                            fn () => print($pdf->output()),
-                            'daftar-biaya-operasional.pdf'
-                        );
-                    }),
+                            return response()->streamDownload(
+                                fn () => print($pdf->output()),
+                                'daftar-biaya-operasional.pdf'
+                            );
+                        }),
+                ])
+                    ->label('Ekspor')
+                    ->icon('heroicon-m-arrow-down-tray')
+                    ->color('gray')
+                    ->button(),
             ])
 
             ->actions([

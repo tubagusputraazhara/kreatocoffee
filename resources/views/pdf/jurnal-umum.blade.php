@@ -6,14 +6,14 @@
     <style>
         body { font-family: Arial, sans-serif; font-size: 12px; }
         h2 { text-align: center; margin-bottom: 4px; }
-        .subtitle { text-align: center; color: #6b7280; font-size: 11px; margin-bottom: 16px; }
+        .subtitle { text-align: center; color: #76665C; font-size: 11px; margin-bottom: 16px; }
         table { width: 100%; border-collapse: collapse; margin-top: 16px; }
-        th { background-color: #C0392B; color: white; padding: 8px; text-align: left; }
-        td { padding: 7px 8px; border-bottom: 1px solid #e5e7eb; }
-        tr:nth-child(even) { background-color: #f3f4f6; }
+        th { background-color: #2B1D15; color: white; padding: 8px; text-align: left; }
+        td { padding: 7px 8px; border-bottom: 1px solid #E9DFD5; }
+        tr:nth-child(even) { background-color: #FBF7F2; }
         .text-right { text-align: right; }
-        .total-row { font-weight: bold; background-color: #f0f0f0; }
-        .footer { margin-top: 20px; font-size: 11px; color: #6b7280; text-align: right; }
+        .total-row { font-weight: bold; background-color: #F3EBE2; }
+        .footer { margin-top: 20px; font-size: 11px; color: #76665C; text-align: right; }
     </style>
 </head>
 <body>

@@ -2,8 +2,8 @@
 
 namespace App\Filament\Widgets;
 
-use App\Models\Pemesanan;
 use App\Models\BiayaOperasional;
+use App\Models\Pemesanan;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
@@ -11,34 +11,51 @@ class DashboardStats extends BaseWidget
 {
     protected static bool $isDiscovered = false;
 
+    protected static ?string $pollingInterval = '60s';
+
+    private function rupiah(float $nilai): string
+    {
+        return 'Rp ' . number_format($nilai, 0, ',', '.');
+    }
+
     protected function getStats(): array
     {
-        $totalPembeli = Pemesanan::distinct('nama_pemesan')->count('nama_pemesan');
+        $lunas = Pemesanan::where('status', 'lunas');
 
-        $totalTransaksi = Pemesanan::where('status', 'lunas')->count();
+        $penjualanHariIni = (float) (clone $lunas)->whereDate('created_at', today())->sum('total_harga');
+        $transaksiHariIni = (clone $lunas)->whereDate('created_at', today())->count();
+        $totalPenjualan   = (float) (clone $lunas)->sum('total_harga');
+        $totalBiaya       = (float) BiayaOperasional::sum('jumlah_biaya');
+        $totalPembeli     = (clone $lunas)->distinct('nama_pemesan')->count('nama_pemesan');
+        $menungguBayar    = Pemesanan::where('status', 'belum_lunas')->count();
 
-        $totalPenjualan = Pemesanan::where('status', 'lunas')->sum('total_harga');
-
-        $totalBiaya = BiayaOperasional::sum('jumlah_biaya');
-
-        $totalKeuntungan = $totalPenjualan - $totalBiaya;
+        // Tren 7 hari terakhir untuk sparkline
+        $tren = collect(range(6, 0))->map(fn ($i) => (float) Pemesanan::where('status', 'lunas')
+            ->whereDate('created_at', today()->subDays($i))
+            ->sum('total_harga'))->all();
 
         return [
-            Stat::make('Total Pembeli', $totalPembeli)
-                ->description('Jumlah pelanggan unik')
+            Stat::make('Penjualan Hari Ini', $this->rupiah($penjualanHariIni))
+                ->description($transaksiHariIni . ' transaksi lunas')
+                ->descriptionIcon('heroicon-m-shopping-bag')
+                ->chart($tren)
+                // Cokelat kopi = informasi netral (merah dipakai khusus untuk masalah)
                 ->color('info'),
 
-            Stat::make('Total Transaksi', $totalTransaksi)
-                ->description('Pesanan yang sudah lunas')
-                ->color('warning'),
+            Stat::make('Total Penjualan', $this->rupiah($totalPenjualan))
+                ->description('Dari ' . $totalPembeli . ' pelanggan')
+                ->descriptionIcon('heroicon-m-banknotes')
+                ->color('gray'),
 
-            Stat::make('Total Penjualan', 'Rp ' . number_format($totalPenjualan, 0, ',', '.'))
-                ->description('Total pemasukan dari pesanan lunas')
-                ->color('success'),
+            Stat::make('Laba Kotor', $this->rupiah($totalPenjualan - $totalBiaya))
+                ->description('Penjualan − biaya operasional')
+                ->descriptionIcon($totalPenjualan >= $totalBiaya ? 'heroicon-m-arrow-trending-up' : 'heroicon-m-arrow-trending-down')
+                ->color($totalPenjualan >= $totalBiaya ? 'success' : 'danger'),
 
-            Stat::make('Total Keuntungan', 'Rp ' . number_format($totalKeuntungan, 0, ',', '.'))
-                ->description('Penjualan - biaya operasional')
-                ->color('danger'),
+            Stat::make('Menunggu Pembayaran', $menungguBayar)
+                ->description('Pesanan belum lunas')
+                ->descriptionIcon('heroicon-m-clock')
+                ->color($menungguBayar > 0 ? 'warning' : 'gray'),
         ];
     }
 }

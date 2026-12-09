@@ -12,7 +12,7 @@ class TrustProxies extends Middleware
      *
      * @var array<int, string>|string|null
      */
-    protected $proxies;
+    protected $proxies = '*'; // hosting umumnya berada di belakang load balancer / Cloudflare
 
     /**
      * The headers that should be used to detect proxies.

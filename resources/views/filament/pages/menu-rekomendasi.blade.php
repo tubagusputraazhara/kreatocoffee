@@ -1,42 +1,43 @@
 <x-filament-panels::page>
-    <div class="space-y-4">
 
-        @if(empty($rules))
-            <div class="text-center text-gray-400 py-10">
-                Belum ada data transaksi yang cukup untuk menghasilkan rekomendasi.
-            </div>
-        @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm text-left border border-gray-200">
-                    <thead class="bg-gray-100 text-xs uppercase">
+    @if(empty($rules))
+        <div class="kr-kosong">
+            <span class="kr-kosong__ikon" aria-hidden="true">
+                <x-filament::icon icon="heroicon-o-light-bulb" class="h-6 w-6" />
+            </span>
+            <h2 class="kr-kosong__judul">Belum ada pasangan menu yang menonjol</h2>
+            <p class="kr-kosong__isi">
+                Rekomendasi muncul setelah cukup banyak pesanan berisi lebih dari satu menu.
+                Coba buka lagi halaman ini setelah beberapa hari berjualan.
+            </p>
+        </div>
+    @else
+        <x-filament::section
+            heading="Pasangan menu yang sering dipesan bersama"
+            description="Dukungan = seberapa sering pasangan ini muncul di semua pesanan. Keyakinan = peluang menu kedua ikut dipesan bila menu pertama dipesan.">
+            <div class="kr-tabel-bungkus">
+                <table class="kr-tabel">
+                    <thead>
                         <tr>
-                            <th class="px-4 py-2 border">Jika Pesan</th>
-                            <th class="px-4 py-2 border">Maka Rekomendasikan</th>
-                            <th class="px-4 py-2 border text-center">Support</th>
-                            <th class="px-4 py-2 border text-center">Confidence</th>
+                            <th>Jika pelanggan pesan</th>
+                            <th>Tawarkan juga</th>
+                            <th class="kr-tengah">Dukungan (support)</th>
+                            <th class="kr-tengah">Keyakinan (confidence)</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach($rules as $rule)
-                            <tr class="hover:bg-gray-50">
-                                <td class="px-4 py-2 border text-orange-500 font-semibold">
-                                    {{ implode(', ', $rule['antecedent']) }}
-                                </td>
-                                <td class="px-4 py-2 border text-green-600 font-semibold">
-                                    {{ implode(', ', $rule['consequent']) }}
-                                </td>
-                                <td class="px-4 py-2 border text-center">
-                                    {{ round($rule['support'] * 100, 1) }}%
-                                </td>
-                                <td class="px-4 py-2 border text-center">
-                                    {{ round($rule['confidence'] * 100, 1) }}%
-                                </td>
+                            <tr>
+                                <td class="kr-tebal">{{ implode(', ', $rule['antecedent']) }}</td>
+                                <td class="kr-tebal kr-aksen">{{ implode(', ', $rule['consequent']) }}</td>
+                                <td class="kr-tengah">{{ round($rule['support'] * 100, 1) }}%</td>
+                                <td class="kr-tengah">{{ round($rule['confidence'] * 100, 1) }}%</td>
                             </tr>
                         @endforeach
                     </tbody>
                 </table>
             </div>
-        @endif
+        </x-filament::section>
+    @endif
 
-    </div>
 </x-filament-panels::page>

@@ -2,23 +2,23 @@
 
 namespace App\Filament\Exports;
 
-use App\Models\menu;
+use App\Models\Menu;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
 use Filament\Actions\Exports\Models\Export;
 
 class MenuExporter extends Exporter
 {
-    protected static ?string $model = menu::class;
+    protected static ?string $model = Menu::class;
 
     public static function getColumns(): array
     {
         return [
-            ExportColumn::make('id')->label('ID'),
+            ExportColumn::make('id_menu')->label('ID Menu'),
             ExportColumn::make('nama_menu')->label('Nama Menu'),
             ExportColumn::make('kategori')->label('Kategori'),
             ExportColumn::make('harga')->label('Harga'),
-            ExportColumn::make('stok')->label('Stok'),
+            ExportColumn::make('deskripsi')->label('Deskripsi'),
         ];
     }
 

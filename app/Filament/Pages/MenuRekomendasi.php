@@ -11,7 +11,10 @@ class MenuRekomendasi extends Page
     protected static ?string $navigationIcon = 'heroicon-o-light-bulb';
     protected static ?string $navigationLabel = 'Rekomendasi Menu';
     protected static ?string $navigationGroup = 'Analisis';
-    protected static ?string $title = 'Rekomendasi Menu (Apriori)';
+    protected static ?string $title = 'Rekomendasi Menu';
+
+    // Metode ditulis sebagai subjudul supaya judul tetap mudah dipahami pemilik kafe
+    protected ?string $subheading = 'Pasangan menu yang sering dipesan bersamaan, dihitung dengan algoritma Apriori dari riwayat pesanan. Cocok untuk ide paket atau saran tambahan di kasir.';
 
     protected static string $view = 'filament.pages.menu-rekomendasi';
 

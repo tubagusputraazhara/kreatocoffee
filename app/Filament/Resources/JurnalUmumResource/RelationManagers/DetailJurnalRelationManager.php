@@ -23,11 +23,11 @@ class DetailJurnalRelationManager extends RelationManager
                     ->label('Akun'),
 
                 TextColumn::make('debit')
-                    ->money('IDR')
+                    ->rupiah()
                     ->label('Debit'),
 
                 TextColumn::make('kredit')
-                    ->money('IDR')
+                    ->rupiah()
                     ->label('Kredit'),
 
             ])

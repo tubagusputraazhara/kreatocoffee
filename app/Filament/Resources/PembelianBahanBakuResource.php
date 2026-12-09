@@ -2,244 +2,191 @@
 
 namespace App\Filament\Resources;
 
-use App\Filament\Resources\pembelianBahanBakuResource\Pages;
-
-use App\Models\pembelianBahanBaku;
-use App\Models\bahanBaku;
-
 use App\Filament\Exports\PembelianBahanBakuExporter;
-
+use App\Filament\Resources\PembelianBahanBakuResource\Pages;
+use App\Models\BahanBaku;
+use App\Models\PembelianBahanBaku;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Forms\Get;
+use Filament\Forms\Set;
 use Filament\Resources\Resource;
-
 use Filament\Tables;
-use Filament\Tables\Table;
-
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\DateTimePicker;
-
-use Filament\Tables\Columns\TextColumn;
-
+use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\ExportAction;
 use Filament\Tables\Actions\ExportBulkAction;
-use Filament\Tables\Actions\Action;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
 
-use Barryvdh\DomPDF\Facade\Pdf;
-
-class pembelianBahanBakuResource extends Resource
+class PembelianBahanBakuResource extends Resource
 {
-    protected static ?string $model = pembelianBahanBaku::class;
+    protected static ?string $model = PembelianBahanBaku::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-shopping-cart';
-
     protected static ?string $navigationLabel = 'Pembelian Bahan Baku';
-
     protected static ?string $navigationGroup = 'Transaksi';
+    protected static ?string $modelLabel = 'Pembelian Bahan Baku';
+    protected static ?string $pluralModelLabel = 'Pembelian Bahan Baku';
+    protected static ?int $navigationSort = 3;
+
+    private static function hitungTotal(Get $get, Set $set): void
+    {
+        $set('total_harga', (int) $get('jumlah') * (float) $get('harga_satuan'));
+    }
 
     public static function form(Form $form): Form
     {
-        return $form
-            ->schema([
+        return $form->schema([
+            Forms\Components\Section::make('Faktur Pembelian')
+                ->description('Stok bahan baku bertambah otomatis & jurnal pembelian dibuat setelah disimpan.')
+                ->icon('heroicon-o-document-text')
+                ->columns(2)
+                ->schema([
+                    Forms\Components\TextInput::make('no_faktur')
+                        ->label('No. Faktur')
+                        ->default(fn () => PembelianBahanBaku::getKodeFaktur())
+                        ->disabled()
+                        ->dehydrated(false)
+                        ->helperText('Dibuat otomatis'),
 
-                TextInput::make('no_faktur')
-                    ->label('No. Faktur')
-                    ->default(fn () => pembelianBahanBaku::getKodeFaktur())
-                    ->readonly()
-                    ->required(),
+                    Forms\Components\DateTimePicker::make('tgl')
+                        ->label('Tanggal Pembelian')
+                        ->default(now())
+                        ->native(false)
+                        ->required(),
 
-                DateTimePicker::make('tgl')
-                    ->label('Tanggal Pembelian')
-                    ->default(now())
-                    ->required(),
+                    Forms\Components\Select::make('bahanBaku_id')
+                        ->label('Bahan Baku')
+                        ->options(fn () => BahanBaku::orderBy('nama_bahan')->pluck('nama_bahan', 'id'))
+                        ->searchable()
+                        ->preload()
+                        ->required()
+                        ->live()
+                        ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                            if ($bahan = BahanBaku::find($state)) {
+                                $set('harga_satuan', (float) $bahan->harga);
+                                self::hitungTotal($get, $set);
+                            }
+                        })
+                        ->columnSpanFull(),
 
-                Select::make('bahanBaku_id')
-                    ->label('Bahan Baku')
-                    ->options(
-                        bahanBaku::all()->pluck('nama_bahan', 'id')
-                    )
-                    ->searchable()
-                    ->preload()
-                    ->required()
-                    ->reactive()
+                    Forms\Components\TextInput::make('jumlah')
+                        ->label('Jumlah')
+                        ->numeric()
+                        ->minValue(1)
+                        ->required()
+                        ->live(onBlur: true)
+                        ->afterStateUpdated(fn (Get $get, Set $set) => self::hitungTotal($get, $set)),
 
-                    ->afterStateUpdated(function ($state, callable $set) {
+                    Forms\Components\TextInput::make('harga_satuan')
+                        ->label('Harga Satuan')
+                        ->numeric()
+                        ->minValue(0)
+                        ->prefix('Rp')
+                        ->required()
+                        ->live(onBlur: true)
+                        ->afterStateUpdated(fn (Get $get, Set $set) => self::hitungTotal($get, $set)),
 
-                        $bahan = bahanBaku::where('id', $state)->first();
-
-                        if ($bahan) {
-
-                            $set('harga_satuan', $bahan->harga);
-
-                        }
-                    }),
-
-                TextInput::make('jumlah')
-                    ->label('Jumlah')
-                    ->numeric()
-                    ->required()
-                    ->reactive()
-
-                    ->afterStateUpdated(function (
-                        $state,
-                        callable $get,
-                        callable $set
-                    ) {
-
-                        $harga = (float) $get('harga_satuan');
-
-                        if ($state && $harga) {
-
-                            $set(
-                                'total_harga',
-                                (int) $state * $harga
-                            );
-
-                        }
-                    }),
-
-                TextInput::make('harga_satuan')
-                    ->label('Harga Satuan')
-                    ->numeric()
-                    ->prefix('Rp')
-                    ->required()
-                    ->reactive()
-
-                    ->afterStateUpdated(function (
-                        $state,
-                        callable $get,
-                        callable $set
-                    ) {
-
-                        $jumlah = (int) $get('jumlah');
-
-                        if ($state && $jumlah) {
-
-                            $set(
-                                'total_harga',
-                                $jumlah * (float) $state
-                            );
-
-                        }
-                    }),
-
-                TextInput::make('total_harga')
-                    ->label('Total Harga')
-                    ->numeric()
-                    ->prefix('Rp')
-                    ->readonly()
-                    ->required(),
-            ]);
+                    Forms\Components\TextInput::make('total_harga')
+                        ->label('Total Harga')
+                        ->numeric()
+                        ->prefix('Rp')
+                        ->disabled()
+                        ->dehydrated(false)
+                        ->helperText('Jumlah × Harga Satuan (dihitung ulang otomatis saat disimpan)')
+                        ->columnSpanFull(),
+                ]),
+        ]);
     }
 
     public static function table(Table $table): Table
     {
         return $table
-
+            ->defaultSort('tgl', 'desc')
             ->columns([
-
                 TextColumn::make('no_faktur')
                     ->label('No. Faktur')
+                    ->weight('bold')
                     ->sortable()
                     ->searchable(),
 
                 TextColumn::make('tgl')
                     ->label('Tanggal')
-                    ->dateTime()
+                    ->dateTime('d M Y, H:i')
                     ->sortable(),
 
                 TextColumn::make('bahanBaku.nama_bahan')
                     ->label('Bahan Baku')
-                    ->placeholder('Tidak ada data')
+                    ->placeholder('Bahan dihapus')
                     ->searchable(),
 
                 TextColumn::make('jumlah')
-                    ->label('Qty'),
+                    ->label('Qty')
+                    ->formatStateUsing(fn ($state, $record) => $state . ' ' . ($record->bahanBaku?->satuan ?? '')),
 
                 TextColumn::make('harga_satuan')
                     ->label('Harga Satuan')
-                    ->money('IDR')
+                    ->rupiah()
                     ->sortable(),
 
                 TextColumn::make('total_harga')
                     ->label('Total Bayar')
-                    ->money('IDR')
-                    ->sortable(),
-            ])
-
-            ->filters([])
-
-            ->headerActions([
-
-                ExportAction::make()
-                    ->exporter(PembelianBahanBakuExporter::class)
-                    ->color('success'),
-
-                Action::make('downloadPdf')
-                    ->label('Unduh PDF')
-                    ->icon('heroicon-o-document-arrow-down')
+                    ->rupiah()
+                    ->weight('bold')
                     ->color('danger')
-
-                    ->action(function () {
-
-                        $pembelianBahanBakus =
-                            pembelianBahanBaku::all();
-
-                        $pdf = Pdf::loadView(
-                            'pdf.PembelianBahanBaku',
-                            [
-                                'pembelianBahanBakus' =>
-                                    $pembelianBahanBakus
-                            ]
-                        );
-
-                        return response()->streamDownload(
-                            fn () => print($pdf->output()),
-                            'data-pembelian-bahan-baku.pdf'
-                        );
-                    }),
+                    ->sortable()
+                    ->summarize(Tables\Columns\Summarizers\Sum::make()->label('Total')->rupiah()),
             ])
+            ->filters([
+                Tables\Filters\Filter::make('bulan_ini')
+                    ->label('Bulan ini')
+                    ->query(fn ($query) => $query->whereMonth('tgl', now()->month)->whereYear('tgl', now()->year)),
+            ])
+            ->headerActions([
+                // Semua unduhan dikumpulkan di satu tombol supaya kepala tabel tidak ramai
+                Tables\Actions\ActionGroup::make([
+                    ExportAction::make()
+                        ->icon('heroicon-o-table-cells')
+                        ->label('Excel / CSV')
+                        ->exporter(PembelianBahanBakuExporter::class),
 
+                    Action::make('downloadPdf')
+                        ->label('PDF')
+                        ->icon('heroicon-o-document-arrow-down')
+                        ->action(function () {
+                            $pdf = Pdf::loadView('pdf.pembelian-bahan-baku', [
+                                'pembelianBahanBakus' => PembelianBahanBaku::with('bahanBaku')->orderBy('tgl')->get(),
+                            ]);
+
+                            return response()->streamDownload(fn () => print($pdf->output()), 'data-pembelian-bahan-baku.pdf');
+                        }),
+                ])
+                    ->label('Ekspor')
+                    ->icon('heroicon-m-arrow-down-tray')
+                    ->color('gray')
+                    ->button(),
+            ])
             ->actions([
-
                 Tables\Actions\EditAction::make(),
-
                 Tables\Actions\DeleteAction::make(),
-
             ])
-
             ->bulkActions([
-
                 Tables\Actions\BulkActionGroup::make([
-
                     Tables\Actions\DeleteBulkAction::make(),
-
+                    ExportBulkAction::make()->exporter(PembelianBahanBakuExporter::class),
                 ]),
-
-                ExportBulkAction::make()
-                    ->exporter(
-                        PembelianBahanBakuExporter::class
-                    ),
-
-            ]);
+            ])
+            ->emptyStateHeading('Belum ada pembelian bahan baku')
+            ->emptyStateIcon('heroicon-o-shopping-cart');
     }
 
     public static function getPages(): array
     {
         return [
-
-            'index' =>
-                Pages\ListPembelianBahanBakus::route('/'),
-
-            'create' =>
-                Pages\CreatePembelianBahanBaku::route('/create'),
-
-            'edit' =>
-                Pages\EditPembelianBahanBaku::route('/{record}/edit'),
-
+            'index'  => Pages\ListPembelianBahanBakus::route('/'),
+            'create' => Pages\CreatePembelianBahanBaku::route('/create'),
+            'edit'   => Pages\EditPembelianBahanBaku::route('/{record}/edit'),
         ];
     }
 }
-
-//

@@ -25,36 +25,41 @@ class ListMenus extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            // 1. Tombol export excel (Posisi Atas)
-            ExportAction::make()
-                ->label('Export Menu')
-                ->exporter(MenuExporter::class)
-                ->color('success'),
+            // 1. Unduhan (Excel/CSV & PDF) dikumpulkan dalam satu tombol "Ekspor"
+            Actions\ActionGroup::make([
+                ExportAction::make()
+                    ->label('Excel / CSV')
+                    ->icon('heroicon-o-table-cells')
+                    ->exporter(MenuExporter::class),
 
-            // 2. Tombol unduh PDF (Posisi Atas)
-            Action::make('downloadPdf')
-                ->label('Unduh PDF')
-                ->icon('heroicon-o-document-arrow-down')
-                ->color('danger')
-                ->action(function () {
-                    $menus = Menu::all();
-                    $pdf = Pdf::loadView('pdf.menu', ['menus' => $menus]);
-                    return response()->streamDownload(
-                        fn () => print($pdf->output()),
-                        'daftar-menu.pdf'
-                    );
-                }),
+                Action::make('downloadPdf')
+                    ->label('PDF')
+                    ->icon('heroicon-o-document-arrow-down')
+                    ->action(function () {
+                        $menus = Menu::all();
+                        $pdf = Pdf::loadView('pdf.menu', ['menus' => $menus]);
+                        return response()->streamDownload(
+                            fn () => print($pdf->output()),
+                            'daftar-menu.pdf'
+                        );
+                    }),
+            ])
+                ->label('Ekspor')
+                ->icon('heroicon-m-arrow-down-tray')
+                ->color('gray')
+                ->button(),
 
-            // 3. Tombol Refresh AI Insights (menganalisis tren menu lewat Gemini AI)
+            // 2. Tombol Refresh AI Insights (menganalisis tren menu lewat Gemini AI)
             Action::make('refreshAiInsights')
-                ->label('Refresh AI Insights')
+                ->label('Perbarui analisis AI')
                 ->icon('heroicon-m-sparkles')
                 ->color('warning')
                 ->requiresConfirmation()
-                ->modalHeading('Update Analisis Tren')
-                ->modalDescription('Sistem akan menghubungi Gemini AI untuk menganalisis tren menu kafe terbaru berdasarkan data menu yang ada. Lanjutkan?')
+                ->modalHeading('Perbarui analisis tren menu?')
+                ->modalDescription('Gemini AI akan membaca daftar menu saat ini lalu memberi prediksi menu dan kategori yang sedang tren. Proses ini butuh beberapa detik.')
+                ->modalSubmitActionLabel('Mulai analisis')
                 ->action(function () {
-                    $apiKey = env('GEMINI_API_KEY');
+                    $apiKey = config('services.gemini.api_key');
 
                     if (empty($apiKey)) {
                         Notification::make()
@@ -87,8 +92,10 @@ class ListMenus extends ListRecords
                         // Coba ulang otomatis sampai 3x dengan jeda 2 detik, khusus untuk error 503
                         // (Gemini API server sedang sibuk/overload, bukan masalah di kode kita)
                         $response = retry(3, function () use ($apiKey, $prompt) {
-                            $resp = Http::timeout(30)->post(
-                                "https://generativelanguage.googleapis.com/v1/models/gemini-2.5-flash:generateContent?key={$apiKey}",
+                            // API key dikirim lewat header (bukan URL) agar tidak ikut tercatat di log/error
+                            $model = config('services.gemini.model');
+                            $resp  = Http::timeout(30)->withHeaders(['x-goog-api-key' => $apiKey])->post(
+                                "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent",
                                 [
                                     'contents' => [
                                         ['parts' => [['text' => $prompt]]],
@@ -150,6 +157,14 @@ class ListMenus extends ListRecords
                     }
                 }),
         ];
+    }
+
+    // Petunjuk singkat selama belum ada analisis (grafik tren baru muncul setelah analisis pertama)
+    public function getSubheading(): ?string
+    {
+        return MarketTrend::exists()
+            ? null
+            : 'Belum ada analisis tren menu. Tekan "Perbarui analisis AI" agar grafik menu & kategori terlaris muncul di sini.';
     }
 
     // Pastikan widget terdaftar di sini agar muncul di atas tabel

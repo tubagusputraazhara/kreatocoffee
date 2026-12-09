@@ -4,7 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Exports\PelangganExporter;
 use App\Filament\Resources\PelangganResource\Pages;
-use App\Models\pelanggan;
+use App\Models\Pelanggan;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -17,7 +17,7 @@ use Filament\Tables\Actions\Action;
 
 class PelangganResource extends Resource
 {
-    protected static ?string $model = pelanggan::class;
+    protected static ?string $model = Pelanggan::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-user-group';
     protected static ?string $navigationLabel = 'Pelanggan';
@@ -96,24 +96,30 @@ class PelangganResource extends Resource
             ])
 
             ->headerActions([
-                ExportAction::make()
-                    ->exporter(PelangganExporter::class)
-                    ->label('Export Excel')
-                    ->color('success'),
+                // Semua unduhan dikumpulkan di satu tombol supaya kepala tabel tidak ramai
+                Tables\Actions\ActionGroup::make([
+                    ExportAction::make()
+                        ->icon('heroicon-o-table-cells')
+                        ->exporter(PelangganExporter::class)
+                        ->label('Excel / CSV'),
 
-                Action::make('downloadPdf')
-                    ->label('Unduh PDF')
-                    ->icon('heroicon-o-document-arrow-down')
-                    ->color('danger')
-                    ->action(function () {
-                        $pelanggans = pelanggan::all();
-                        $pdf = Pdf::loadView('pdf.pelanggan', ['pelanggans' => $pelanggans]);
+                    Action::make('downloadPdf')
+                        ->label('PDF')
+                        ->icon('heroicon-o-document-arrow-down')
+                        ->action(function () {
+                            $pelanggans = Pelanggan::all();
+                            $pdf = Pdf::loadView('pdf.pelanggan', ['pelanggans' => $pelanggans]);
 
-                        return response()->streamDownload(
-                            fn () => print($pdf->output()),
-                            'daftar-pelanggan.pdf'
-                        );
-                    }),
+                            return response()->streamDownload(
+                                fn () => print($pdf->output()),
+                                'daftar-pelanggan.pdf'
+                            );
+                        }),
+                ])
+                    ->label('Ekspor')
+                    ->icon('heroicon-m-arrow-down-tray')
+                    ->color('gray')
+                    ->button(),
             ])
 
             ->actions([
@@ -137,8 +143,8 @@ class PelangganResource extends Resource
     {
         return [
             'index' => Pages\ListPelanggans::route('/'),
-            'create' => Pages\Createpelanggan::route('/create'),
-            'edit' => Pages\Editpelanggan::route('/{record}/edit'),
+            'create' => Pages\CreatePelanggan::route('/create'),
+            'edit' => Pages\EditPelanggan::route('/{record}/edit'),
         ];
     }
 }

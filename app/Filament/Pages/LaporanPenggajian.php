@@ -68,28 +68,28 @@ class LaporanPenggajian extends Page implements HasTable
 
                 TextColumn::make('gaji_pokok')
                     ->label('Gaji Pokok')
-                    ->money('IDR')
+                    ->rupiah()
                     ->sortable(),
 
                 TextColumn::make('tunjangan')
                     ->label('Tunjangan')
-                    ->money('IDR')
+                    ->rupiah()
                     ->sortable(),
 
                 TextColumn::make('potongan')
                     ->label('Potongan')
-                    ->money('IDR')
+                    ->rupiah()
                     ->sortable(),
 
                 TextColumn::make('gaji_bersih')
                     ->label('Gaji Bersih')
-                    ->money('IDR')
+                    ->rupiah()
                     ->sortable()
                     ->weight('bold')
                     ->summarize(
                         Tables\Columns\Summarizers\Sum::make()
                             ->label('Total')
-                            ->money('IDR')
+                            ->rupiah()
                     ),
 
                 TextColumn::make('status')
@@ -141,7 +141,7 @@ class LaporanPenggajian extends Page implements HasTable
                 Action::make('downloadPdf')
                     ->label('Unduh PDF')
                     ->icon('heroicon-o-document-arrow-down')
-                    ->color('success')
+                    ->color('gray')
                     ->action(function () {
                         $penggajians = $this->getTableQuery()->get();
 

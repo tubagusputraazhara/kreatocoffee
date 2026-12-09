@@ -10,7 +10,7 @@
                     wire:model="periode" 
                     class="border rounded px-2 py-1 text-sm"
                 >
-                <x-filament::button type="submit" color="success" size="sm">
+                <x-filament::button type="submit" color="gray" size="sm">
                     Filter
                 </x-filament::button>
             </form>

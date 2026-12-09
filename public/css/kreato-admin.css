@@ -1,0 +1,138 @@
+/*
+ * Kreato Coffee — penyesuaian tampilan panel admin (Filament v3).
+ * Warna utama diatur di AdminPanelProvider (palet "ceri kopi"); file ini hanya
+ * merapikan detail yang tidak bisa diatur lewat konfigurasi panel.
+ * Aman untuk mode gelap: semua warna memakai variabel Filament (--primary-*, --gray-*).
+ */
+
+/* ---------- Logo ---------- */
+.kreato-brand { display: inline-flex; align-items: center; gap: .625rem; height: 100%; }
+/* Logo bintang Kreato berdiri sendiri (tanpa kotak), seperti logo aslinya */
+.kreato-brand__ikon { width: 2.5rem; height: 2.5rem; flex-shrink: 0; display: block; }
+.kreato-brand__ikon svg { width: 100%; height: 100%; }
+/* Mode gelap: alas krem supaya bintang merah tetap terlihat */
+.dark .kreato-brand__ikon { padding: .25rem; border-radius: 50%; background: #FDFBF7; }
+.kreato-brand__nama {
+    font-weight: 800; font-size: 1.0625rem; letter-spacing: -.01em; white-space: nowrap;
+    color: rgb(var(--gray-950));
+}
+.dark .kreato-brand__nama { color: #fff; }
+
+/* ---------- Tipografi ---------- */
+.fi-header-heading { font-weight: 800; letter-spacing: -.015em; }
+.fi-section-header-heading, .fi-ta-header-heading, .fi-wi-chart .fi-section-header-heading { font-weight: 800; }
+.fi-header-subheading { max-width: 70ch; }
+
+/* Angka sejajar di tabel, ringkasan & kartu statistik supaya mudah dibandingkan */
+.fi-ta-text, .fi-ta-summary-row, .fi-in-text, .fi-wi-stats-overview-stat-value,
+.fi-ta-cell .fi-ta-text-item-label { font-variant-numeric: tabular-nums; }
+
+/* ---------- Kartu statistik ---------- */
+.fi-wi-stats-overview-stat { border-radius: 1rem; }
+.fi-wi-stats-overview-stat-value { font-weight: 800; letter-spacing: -.02em; }
+.fi-wi-stats-overview-stat-label { font-weight: 600; }
+
+/* ---------- Navigasi samping ---------- */
+.fi-sidebar-group-label { font-weight: 700; letter-spacing: .01em; }
+.fi-sidebar-item-active > a { background-color: rgb(var(--primary-50)); }
+.fi-sidebar-item-active > a .fi-sidebar-item-label { font-weight: 700; }
+.dark .fi-sidebar-item-active > a { background-color: rgba(var(--primary-400), .12); }
+
+/* ---------- Tabel ---------- */
+.fi-ta-header-cell-label { font-weight: 700; }
+.fi-ta-ctn { border-radius: 1rem; }
+.fi-ta-empty-state-heading { font-weight: 800; }
+
+/* ---------- Tombol ---------- */
+.fi-btn { font-weight: 700; }
+
+/* ---------- Halaman analisis (Segmentasi Pelanggan, Rekomendasi Menu) ----------
+ * Kelas kr- ditulis manual karena utilitas warna Tailwind (green-400 dsb.)
+ * tidak ikut ter-compile di CSS bawaan Filament. */
+.kr-ringkas { display: grid; gap: 1rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 767px) { .kr-ringkas { grid-template-columns: 1fr; } }
+.kr-kartu {
+    background: #fff; border-radius: 1rem; padding: 1.25rem 1.5rem;
+    box-shadow: 0 1px 2px rgba(43, 29, 21, .05); outline: 1px solid rgba(var(--gray-950), .05);
+}
+.dark .kr-kartu { background: rgb(var(--gray-900)); outline-color: rgba(255, 255, 255, .1); }
+.kr-kartu__label { display: flex; align-items: center; gap: .5rem; font-size: .875rem; font-weight: 600; color: rgb(var(--gray-600)); }
+.dark .kr-kartu__label { color: rgb(var(--gray-300)); }
+.kr-kartu__angka { margin-top: .5rem; font-size: 1.875rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; color: rgb(var(--gray-950)); font-variant-numeric: tabular-nums; }
+.kr-kartu__angka span { font-size: .875rem; font-weight: 600; letter-spacing: 0; color: rgb(var(--gray-500)); }
+.dark .kr-kartu__angka { color: #fff; }
+.kr-kartu__arti { margin-top: .25rem; font-size: .8125rem; color: rgb(var(--gray-500)); }
+.dark .kr-kartu__arti { color: rgb(var(--gray-400)); }
+.kr-titik { width: .625rem; height: .625rem; border-radius: 99px; flex-shrink: 0; }
+.kr-titik--setia { background: rgb(var(--success-600)); }
+.kr-titik--potensial { background: rgb(var(--warning-400)); }
+.kr-titik--jarang { background: rgb(var(--primary-600)); }
+
+/* Keadaan kosong: arahkan pengguna, bukan sekadar "tidak ada data" */
+.kr-kosong {
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+    padding: 3rem 1.5rem; border-radius: 1rem; background: #fff;
+    outline: 1px solid rgba(var(--gray-950), .05);
+}
+.dark .kr-kosong { background: rgb(var(--gray-900)); outline-color: rgba(255, 255, 255, .1); }
+.kr-kosong__ikon {
+    width: 3rem; height: 3rem; border-radius: 99px; display: grid; place-items: center;
+    background: rgb(var(--gray-100)); color: rgb(var(--gray-500));
+}
+.dark .kr-kosong__ikon { background: rgba(255, 255, 255, .06); color: rgb(var(--gray-400)); }
+.kr-kosong__judul { margin-top: 1rem; font-size: 1rem; font-weight: 800; color: rgb(var(--gray-950)); }
+.dark .kr-kosong__judul { color: #fff; }
+.kr-kosong__isi { margin-top: .375rem; max-width: 46ch; font-size: .875rem; line-height: 1.6; color: rgb(var(--gray-500)); }
+.dark .kr-kosong__isi { color: rgb(var(--gray-400)); }
+
+/* Tabel sederhana senada dengan tabel Filament */
+.kr-tabel-bungkus { overflow-x: auto; margin: -1.5rem; }
+.kr-tabel { width: 100%; font-size: .875rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.kr-tabel th {
+    text-align: left; font-weight: 700; padding: .75rem 1.5rem; white-space: nowrap;
+    background: rgb(var(--gray-50)); color: rgb(var(--gray-700));
+    border-bottom: 1px solid rgb(var(--gray-200));
+}
+.kr-tabel td { padding: .875rem 1.5rem; border-bottom: 1px solid rgb(var(--gray-100)); color: rgb(var(--gray-700)); }
+.kr-tabel tbody tr:last-child td { border-bottom: 0; }
+.kr-tabel tbody tr:hover td { background: rgb(var(--gray-50)); }
+.dark .kr-tabel th { background: rgba(255, 255, 255, .03); color: rgb(var(--gray-200)); border-color: rgba(255, 255, 255, .08); }
+.dark .kr-tabel td { color: rgb(var(--gray-300)); border-color: rgba(255, 255, 255, .05); }
+.dark .kr-tabel tbody tr:hover td { background: rgba(255, 255, 255, .03); }
+.kr-tabel .kr-tengah { text-align: center; }
+.kr-tabel .kr-kanan { text-align: right; }
+.kr-tabel .kr-tebal { font-weight: 700; color: rgb(var(--gray-950)); }
+.dark .kr-tabel .kr-tebal { color: #fff; }
+.kr-tabel .kr-aksen { color: rgb(var(--primary-700)); }
+.dark .kr-tabel .kr-aksen { color: rgb(var(--primary-400)); }
+
+/* ---------- Halaman QR Order Meja ---------- */
+.kr-qr { display: flex; gap: 2rem; align-items: center; flex-wrap: wrap; }
+.kr-qr__gambar {
+    width: 280px; max-width: 100%; padding: 1rem; background: #fff; border-radius: 1rem;
+    box-shadow: 0 0 0 4px rgb(var(--primary-600));
+}
+.kr-qr__gambar svg { width: 100%; height: auto; display: block; }
+.kr-qr__isi { flex: 1; min-width: 240px; max-width: 520px; }
+.kr-qr__judul { font-size: 1.125rem; font-weight: 800; color: rgb(var(--gray-950)); margin-bottom: .5rem; }
+.dark .kr-qr__judul { color: #fff; }
+.kr-qr__teks { color: rgb(var(--gray-600)); line-height: 1.6; margin-bottom: 1rem; }
+.dark .kr-qr__teks { color: rgb(var(--gray-300)); }
+.kr-qr__label { font-size: .8125rem; font-weight: 700; color: rgb(var(--gray-500)); margin-bottom: .25rem; }
+.kr-qr__alamat {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8125rem; word-break: break-all;
+    padding: .5rem .625rem; border-radius: .5rem; background: rgb(var(--gray-100)); color: rgb(var(--gray-800));
+}
+.dark .kr-qr__alamat { background: rgba(255, 255, 255, .06); color: rgb(var(--gray-200)); }
+.kr-qr__peringatan {
+    margin-top: .75rem; display: flex; gap: .5rem; align-items: flex-start; font-size: .8125rem; line-height: 1.5;
+    padding: .625rem .75rem; border-radius: .625rem;
+    background: rgb(var(--warning-50)); color: rgb(var(--warning-700));
+}
+.kr-qr__peringatan svg { flex-shrink: 0; margin-top: .05rem; }
+.dark .kr-qr__peringatan { background: rgba(var(--warning-400), .12); color: rgb(var(--warning-300)); }
+
+/* Hormati preferensi pengguna yang mengurangi animasi */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

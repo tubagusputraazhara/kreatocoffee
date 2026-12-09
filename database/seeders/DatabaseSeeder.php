@@ -2,21 +2,20 @@
 
 namespace Database\Seeders;
 
-// use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed the application's database.
+     * Data awal wajib untuk aplikasi.
+     * Jalankan: php artisan db:seed --force
      */
     public function run(): void
     {
-        // \App\Models\User::factory(10)->create();
-
-        // \App\Models\User::factory()->create([
-        //     'name' => 'Test User',
-        //     'email' => 'test@example.com',
-        // ]);
+        $this->call([
+            CoaSeeder::class,
+            AdminUserSeeder::class,
+            MenuSeeder::class, // menu awal + foto; menu yang sudah ada tidak diubah
+        ]);
     }
 }
