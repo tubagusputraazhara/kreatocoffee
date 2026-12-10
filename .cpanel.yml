@@ -1,0 +1,20 @@
+---
+# Deploy otomatis lewat cPanel » Git Version Control » "Deploy HEAD Commit".
+# Menyalin kode dari repo cPanel ke folder aplikasi, lalu menyiapkan Laravel.
+#
+# WAJIB DIGANTI SEKALI: DEPLOYPATH = folder aplikasi di hosting (BUKAN folder repo cPanel).
+# Contoh: /home/namaakuncpanel/kreatocoffee/
+#
+# Yang TIDAK ditimpa saat deploy: .env, folder vendor (jika composer tidak ada),
+# storage (foto unggahan, log, sesi), dan public/storage (symlink).
+deployment:
+  tasks:
+    - export DEPLOYPATH=/home/proyekte/kreatocoffee/
+    - /bin/mkdir -p $DEPLOYPATH
+    - /usr/bin/rsync -a --exclude=.git --exclude=.env --exclude=storage --exclude=public/storage --exclude=vendor --exclude=node_modules ./ $DEPLOYPATH
+    # Folder storage dibuat sekali bila belum ada (isinya tidak pernah ditimpa)
+    - /bin/mkdir -p $DEPLOYPATH/storage/app/public $DEPLOYPATH/storage/framework/cache $DEPLOYPATH/storage/framework/sessions $DEPLOYPATH/storage/framework/views $DEPLOYPATH/storage/logs
+    # Paket PHP: dipasang otomatis jika composer tersedia; jika tidak, upload vendor.zip manual sekali
+    - cd $DEPLOYPATH && if command -v composer >/dev/null 2>&1; then composer install --no-dev --optimize-autoloader --no-interaction; fi
+    # Siapkan Laravel (dilewati bila .env belum dibuat)
+    - cd $DEPLOYPATH && if [ -f .env ] && [ -d vendor ]; then php artisan migrate --force && php artisan db:seed --class=MenuSeeder --force && php artisan storage:link 2>/dev/null; php artisan optimize:clear && php artisan optimize; fi
