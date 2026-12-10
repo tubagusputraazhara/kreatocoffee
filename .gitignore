@@ -22,5 +22,8 @@ yarn-error.log
 .claude/settings.local.json
 .playwright-mcp/
 
+# Arsip untuk upload manual ke cPanel (terlalu besar untuk repo)
+*.zip
+
 # Catatan akun & password lokal (jangan di-commit)
 AKUN-LOGIN.md

@@ -57,6 +57,16 @@ php artisan filament:optimize    # cache komponen & ikon Filament
 Setiap kali `.env` diubah, jalankan ulang `php artisan optimize`
 (setelah di-cache, perubahan `.env` tidak terbaca sampai cache diperbarui).
 
+### Database di cPanel
+
+Buat database & user lewat **cPanel → MySQL Databases**, isi ke `DB_*` di `.env`, lalu
+jalankan `migrate` + `db:seed` seperti di atas. **Jangan impor database lokal**: isinya
+masih data uji (pesanan "Uji ...", akun kasir uji, password lokal) yang akan masuk ke laporan.
+Foto menu tidak tersimpan di database; `db:seed` menyalinnya dari `public/images/menu/item`.
+
+Tanpa akses terminal (SSH)? Gunakan **cPanel → Terminal**, atau impor struktur saja
+(phpMyAdmin → Export → *Structure only*) lalu buat akun admin dari terminal kemudian.
+
 ## 3. Document root
 
 Arahkan document root domain ke folder **`public/`**.
